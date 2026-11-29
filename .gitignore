@@ -30,3 +30,7 @@ art/preview-*.png
 
 # Alchemy local state and build output
 .alchemy
+
+# RPI workflow documents and PR descriptions (kept local)
+.agents/artifacts/
+.humanlayer/
