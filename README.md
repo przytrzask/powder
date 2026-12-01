@@ -31,10 +31,11 @@ Clean tricks build a combo that banks after a couple of seconds of clean riding 
 
 Skiers are built in Blender by scripts, one per character — one mesh per animated part (boots, shins, thighs, torso, arm, ski, pole), each with its origin at the joint the game moves it around, flat colours as vertex colours. The leg is jointed at the ankle, knee and hip, so a crouch pushes the knees forward and drops the hips over the feet instead of squashing the body. Shared building blocks, joints and export are in `art/lowpoly.py`, so every character fits the same rig:
 
-| Character                                             | Script              | Model                          |
-| ----------------------------------------------------- | ------------------- | ------------------------------ |
-| Charcoal jacket, tan pants, orange backpack (in game) | `art/skier.py`      | `public/models/skier.glb`      |
-| Steel-blue jacket, black helmet, camo gaiter          | `art/skier_blue.py` | `public/models/skier-blue.glb` |
+| Character                                              | Script                 | Model                             |
+| ------------------------------------------------------ | ---------------------- | --------------------------------- |
+| Charcoal jacket, tan pants, orange backpack (in game)  | `art/skier.py`         | `public/models/skier.glb`         |
+| Steel-blue jacket, black helmet, camo gaiter           | `art/skier_blue.py`    | `public/models/skier-blue.glb`    |
+| Ripstop shell, rust beanie, white sport glasses, beard | `art/skier_glasses.py` | `public/models/skier-glasses.glb` |
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b -P art/skier.py
