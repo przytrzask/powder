@@ -1,5 +1,6 @@
 """Third skier, more detailed: charcoal ripstop shell with black chest and forearm bands, funnel collar
-and hood, khaki cargo pants, rust patterned beanie, ginger-brown beard and off-white wraparound
+and hood, khaki cargo pants, dark brown waffle-knit beanie flecked with blue, ginger-brown beard, sand
+boots, black pixel-graphic twin tips and off-white wraparound
 sport glasses with small smoked oval lenses. Writes public/models/skier-glasses.glb.
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P art/skier_glasses.py
@@ -12,6 +13,8 @@ import math
 import os
 import sys
 
+import bmesh
+
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lowpoly  # noqa: E402
@@ -22,31 +25,41 @@ JACKET = '#3b3d42'
 BAND = '#141517'
 LINING = '#1b1d21'
 CORD = '#0e0f11'
-MARK = '#ecebe4'
 PANTS = '#b39a74'
 PANTS_DARK = '#8f7a57'
-BOOT = '#5d6a4c'
-BOOT_DARK = '#3a4230'
+# sand freeride boots: shell, darker buckles and sole, steel buckle bits, black ladders and tread
+SHELL = '#d8c59c'
+SHELL_SHADE = '#c4b087'
+SHELL_DARK = '#a9966f'
 BUCKLE = '#b9bdc3'
-SOLE = '#1c1d1f'
+LADDER = '#1f2023'
+TREAD = '#2a2a2c'
 GLOVE = '#141518'
 GLOVE_PANEL = '#2a2c31'
 POLE = '#ee5a1c'
 GRIP = '#1a1b1e'
-SKI_TOP = '#f1f1ec'
 SKI_EDGE = '#24262b'
+# black twin tips with a dithered grey pixel graphic, a white tail and two blue dots
+SKI_BLACK = '#17181b'
+SKI_GREY = '#8d8e8c'
+SKI_LIGHT = '#d4d4cf'
+SKI_WHITE = '#eeeee9'
+SKI_BLUE = '#3f72c8'
 BINDING = '#2e3137'
 # head
 SKIN = '#d99c7e'
 SKIN_SHADE = '#c98d70'
 LIP = '#b8766a'
+MOUTH = '#4a2620'
 BEARD = '#8a5634'
 BEARD_DARK = '#6c4128'
 STUBBLE = '#b47b5b'  # between skin and beard: the soft edge of the trimmed beard
 HAIR = '#3b2a20'
-BEANIE = '#a5452f'
-BEANIE_CREAM = '#dccbb0'
-BEANIE_NAVY = '#2b2f3c'
+# dark brown waffle-knit beanie flecked with thin royal-blue rows, tall cuff, small black tag
+BEANIE = '#4a3b30'
+BEANIE_DARK = '#33281f'
+BEANIE_BLUE = '#3a4796'
+BEANIE_TAG = '#111214'
 FRAME = '#e9e6dc'
 FRAME_SHADE = '#d3cfc3'
 LENS = '#2f2b27'
@@ -58,17 +71,32 @@ HEAD_R = (0.138, 0.18, 0.16)  # half width, half height, half depth
 
 
 def build_boots():
+    """Sand shell boots. The pants cuff covers everything above y ~0.28, so the detail sits low:
+    DIN toe and heel lips, two instep buckles with steel bales and black ladders, the cuff hinge rivet."""
     p = Part()
     for s in (-1, 1):
         x = 0.16 * s
-        p.box((x, 0.085, 0.03), (0.17, 0.04, 0.33), SOLE)
-        p.box((x, 0.135, 0.07), (0.165, 0.07, 0.2), BOOT, top=(0.95, 0.85))  # toe box
-        p.loft([(0.105, 0.083, 0.15, x, 0.0), (0.2, 0.08, 0.13, x, -0.01), (0.34, 0.088, 0.12, x, -0.02)], BOOT, segments=10, power=3)
-        p.box((x, 0.115, -0.13), (0.15, 0.06, 0.05), BOOT_DARK)  # heel
-        p.loft([(0.3, 0.092, 0.124, x, -0.02), (0.345, 0.093, 0.126, x, -0.02)], BOOT_DARK, segments=10, power=3)  # power strap
-        for y, z in ((0.17, 0.09), (0.25, 0.05)):
-            p.box((x + 0.084 * s, y, z), (0.014, 0.025, 0.07), BUCKLE)
-            p.box((x + 0.08 * s, y, z - 0.05), (0.01, 0.03, 0.04), BOOT_DARK)
+        # sole with the toe and heel lips the binding clamps, dark tread under it
+        p.box((x, 0.067, 0.03), (0.15, 0.01, 0.31), TREAD)
+        p.box((x, 0.087, 0.03), (0.16, 0.03, 0.32), SHELL_DARK)
+        p.box((x, 0.092, 0.195), (0.12, 0.022, 0.03), SHELL_DARK)  # toe lip
+        p.box((x, 0.094, -0.14), (0.12, 0.026, 0.03), SHELL_DARK)  # heel lip
+        # lower shell: rounded toe box rising into the cuff
+        p.loft([(0.1, 0.08, 0.15, x, 0.03), (0.15, 0.08, 0.148, x, 0.025), (0.2, 0.078, 0.13, x, 0.005),
+                (0.34, 0.085, 0.118, x, -0.02)], SHELL, segments=12, power=2.6)
+        p.loft([(0.1, 0.076, 0.05, x, 0.13), (0.16, 0.07, 0.045, x, 0.125)], SHELL_SHADE, segments=10, power=2.6)  # toe cap
+        p.box((x, 0.115, -0.12), (0.15, 0.05, 0.06), SHELL_SHADE)  # heel counter
+        # instep buckles, angled down the front of the foot
+        # (y, z on the shell surface, tilt to follow the instep)
+        for y, z, tilt in ((0.165, 0.158, 0.75), (0.24, 0.128, 0.35)):
+            bx = x + 0.04 * s  # buckles sit on the outside of the instep
+            p.box((bx, y, z), (0.062, 0.03, 0.03), SHELL_DARK, rot=(tilt, 0, 0))  # catch
+            p.box((bx, y + 0.003, z + 0.014), (0.04, 0.022, 0.012), LADDER, rot=(tilt, 0, 0))  # ladder
+            p.box((bx + 0.004 * s, y + 0.012, z + 0.019), (0.036, 0.007, 0.008), BUCKLE, rot=(tilt, 0, 0))  # steel bale
+            p.box((x - 0.03 * s, y - 0.004, z - 0.004), (0.06, 0.022, 0.022), SHELL_SHADE, rot=(tilt, 0, 0))  # strap from the inside
+        # cuff hinge rivet on the outside of the ankle
+        p.cyl((x + 0.084 * s, 0.235, -0.035), 0.024, 0.012, SHELL_DARK, segments=8, rot=(0, 0, math.pi / 2))
+        p.cyl((x + 0.091 * s, 0.235, -0.035), 0.01, 0.006, LADDER, segments=6, rot=(0, 0, math.pi / 2))
     return p.mesh('Boots')
 
 
@@ -127,6 +155,19 @@ def jacket_color(i, k, c):
     return JACKET
 
 
+def face_z(x, y):
+    """Front of the face at (x, y): the head sphere with build_head's jaw taper, flat face and chin."""
+    hx, hy, hz = HEAD_R
+    ny = (y - HEAD[1]) / hy
+    taper = 1 - 0.24 * min(1, max(0, 0.15 - ny) / 1.1)
+    nx = x / (hx * taper)
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    z = hz * (0.4 + (nz - 0.4) * 0.72) if nz > 0.4 else hz * nz
+    if ny < -0.45:
+        z += 0.005 * min(1, (-0.45 - ny) / 0.4)
+    return HEAD[2] + z
+
+
 def build_head(p):
     hx, hy, hz = HEAD_R
 
@@ -170,9 +211,15 @@ def build_head(p):
     # nose: a wedge, narrow at the bridge
     p.loft([(hy0 + 0.012, 0.011, 0.012, 0, 0.13), (hy0 - 0.025, 0.014, 0.016, 0, 0.142), (hy0 - 0.06, 0.019, 0.019, 0, 0.15),
             (hy0 - 0.078, 0.016, 0.013, 0, 0.146)], SKIN, segments=8)
-    # moustache over the upper lip, a little darker than the beard
-    p.sweep([(-0.062, hy0 - 0.115, 0.13), (-0.03, hy0 - 0.1, 0.162), (0, hy0 - 0.098, 0.168), (0.03, hy0 - 0.1, 0.162), (0.062, hy0 - 0.115, 0.13)],
-            [(0.018, 0.016), (0.022, 0.024), (0.022, 0.024), (0.022, 0.024), (0.018, 0.016)], BEARD_DARK)
+    # moustache over the upper lip, sitting on the face rather than in front of it
+    tache = [(-0.058, -0.118), (-0.03, -0.103), (0, -0.1), (0.03, -0.103), (0.058, -0.118)]
+    p.sweep([(x, hy0 + dy, face_z(x, hy0 + dy) + 0.002) for x, dy in tache],
+            [(0.01, 0.014), (0.012, 0.02), (0.012, 0.02), (0.012, 0.02), (0.01, 0.014)], BEARD_DARK)
+    # mouth: a dark line under the moustache, a fuller lower lip under it, corners tucked into the beard
+    mouth = [(-0.032, -0.127), (-0.015, -0.123), (0, -0.122), (0.015, -0.123), (0.032, -0.127)]
+    p.sweep([(x, hy0 + dy, face_z(x, hy0 + dy) + 0.003) for x, dy in mouth], [(0.008, 0.007)] * 5, MOUTH, up=(0, 0, 1))
+    lip = [(-0.024, -0.136), (0, -0.138), (0.024, -0.136)]
+    p.sweep([(x, hy0 + dy, face_z(x, hy0 + dy) + 0.003) for x, dy in lip], [(0.011, 0.007), (0.013, 0.008), (0.011, 0.007)], LIP, up=(0, 0, 1))
     for s in (-1, 1):
         p.sphere((0.136 * s, hy0 - 0.025, -0.012), 0.032, SKIN_SHADE, segments=8, rings=6, scale=(0.4, 1.25, 0.75))  # ear
         # eyebrows over the frame
@@ -191,21 +238,30 @@ def beanie_height(c):
 
 
 def beanie_color(c):
+    """Waffle knit: mostly brown, every third row a broken blue line, the rest staggered light and dark."""
     h = beanie_height(c)
-    k = int((math.atan2(c.x, c.z - HEAD[2]) + math.pi) / (2 * math.pi) * 20)
-    if 0.055 <= h < 0.085:  # knit pattern band
-        return BEANIE_CREAM if k % 2 else BEANIE_NAVY
-    return BEANIE
+    row = int(h / 0.016)
+    k = int((math.atan2(c.x, c.z - HEAD[2]) + math.pi) / (2 * math.pi) * 40)
+    if row % 3 == 0:
+        return BEANIE_BLUE if (k + row) % 4 == 0 else BEANIE
+    return BEANIE_DARK if (k + row) % 2 else BEANIE
 
 
 def build_beanie(p):
     cx, cy, cz = HEAD
     edge_point, edge_normal = BEANIE_EDGE
-    p.sphere((cx, cy + 0.028, cz - 0.008), 1.0, beanie_color, segments=20, rings=12, scale=(0.165, 0.185, 0.18), cut=BEANIE_EDGE,
-             deform=lambda v: (v[0], v[1] + 0.01 * max(0, v[1] / 0.185) ** 2, v[2]))
-    # the cuff stands a little proud of the crown
-    cuff_top = ((0, edge_point[1] + 0.05, 0), tuple(-n for n in edge_normal))
-    p.sphere((cx, cy + 0.028, cz - 0.008), 1.0, beanie_color, segments=20, rings=12, scale=(0.176, 0.197, 0.19), cuts=(BEANIE_EDGE, cuff_top))
+    p.sphere((cx, cy + 0.028, cz - 0.008), 1.0, beanie_color, segments=40, rings=24, scale=(0.165, 0.185, 0.18), cut=BEANIE_EDGE,
+             deform=lambda v: (v[0], v[1] + 0.012 * max(0, v[1] / 0.185) ** 2, v[2]))
+    # tall folded cuff standing proud of the crown
+    cuff_top = ((0, edge_point[1] + 0.078, 0), tuple(-n for n in edge_normal))
+    p.sphere((cx, cy + 0.028, cz - 0.008), 1.0, beanie_color, segments=40, rings=24, scale=(0.183, 0.2, 0.198), cuts=(BEANIE_EDGE, cuff_top))
+    # close the cut rims (the caps hide inside the head) so the shells are closed and their normals face out
+    rims = [e for e in p.bm.edges if e.is_boundary]
+    p.paint(bmesh.ops.holes_fill(p.bm, edges=rims, sides=0)['faces'], BEANIE_DARK)
+    # small woven tag on the wearer's left front of the cuff, on the cuff's surface at tag height
+    a, ty = math.radians(42), 1.722
+    f = math.sqrt(1 - ((ty - (cy + 0.028)) / 0.2) ** 2)
+    p.box((0.183 * f * math.sin(a), ty, cz - 0.008 + 0.198 * f * math.cos(a)), (0.026, 0.03, 0.008), BEANIE_TAG, rot=(0, a, 0))
 
 
 # Glasses: the front wraps round a vertical cylinder in front of the eyes.
@@ -291,21 +347,28 @@ def build_torso():
     p.loft(TORSO, jacket_color, segments=16, power=TORSO_POWER)
     # centre zip, from the hem up the funnel collar
     zip_pts = [(0, y, torso_surface_z(0, y) + 0.004) for y in (0.725, 0.9, 1.1, 1.3)]
-    p.sweep(zip_pts + [(0, 1.38, 0.158), (0, 1.47, 0.162)], [(0.008, 0.022)] * 6, BAND, up=(0, 0, 1))
+    p.sweep(zip_pts + [(0, 1.38, 0.158), (0, 1.445, 0.164)], [(0.008, 0.022)] * 6, BAND, up=(0, 0, 1))
     # hip pockets: slanted zipped slits below the band
     for s in (-1, 1):
         pts = [(x * s, y, torso_surface_z(x, y) + 0.005) for x, y in ((0.1, 0.99), (0.15, 0.89), (0.18, 0.8))]
         p.sweep(pts, [(0.012, 0.012)] * 3, BAND, up=(0, 0, 1))
     # funnel collar standing up round the neck, hood bunched behind it
-    p.loft([(1.36, 0.165, 0.15, 0, -0.005), (1.42, 0.15, 0.148, 0, 0.0), (1.475, 0.148, 0.146, 0, 0.004)], jacket_color, segments=16, power=2.4)
+    p.loft([(1.36, 0.165, 0.15, 0, -0.005), (1.41, 0.155, 0.15, 0, 0.0), (1.448, 0.156, 0.152, 0, 0.006)], jacket_color, segments=16, power=2.4)
+    # rolled lip on top of the collar, so its edge reads as fabric, not a cut
+    p.loft([(1.442, 0.16, 0.156, 0, 0.006), (1.456, 0.158, 0.154, 0, 0.006)], LINING, segments=16, power=2.4)
     p.sphere((0, 1.5, -0.13), 1.0, JACKET, segments=12, rings=8, scale=(0.17, 0.12, 0.1))
     p.sphere((0, 1.44, -0.135), 1.0, JACKET, segments=12, rings=6, scale=(0.2, 0.08, 0.1))
+    p.sweep([(0, 1.6, -0.17), (0, 1.56, -0.226), (0, 1.5, -0.232), (0, 1.44, -0.218)], [(0.008, 0.006)] * 4, BAND, up=(0, 0, -1))  # hood seam
     # drawcords hanging from the collar
     for s in (-1, 1):
         x = 0.05 * s
-        p.sweep([(x, 1.45, 0.155), (x + 0.004 * s, 1.38, 0.162), (x + 0.008 * s, 1.31, torso_surface_z(x, 1.31) + 0.006)],
+        p.sweep([(x, 1.44, 0.16), (x + 0.004 * s, 1.38, 0.162), (x + 0.008 * s, 1.31, torso_surface_z(x, 1.31) + 0.006)],
                 [(0.006, 0.006)] * 3, CORD, up=(0, 0, 1))
         p.box((x + 0.008 * s, 1.295, torso_surface_z(x, 1.3) + 0.008), (0.012, 0.03, 0.012), BAND)
+    for s in (-1, 1):  # hem drawcord toggles
+        x = 0.2 * s
+        p.sweep([(x, 0.745, torso_surface_z(x, 0.745) + 0.004), (x + 0.006 * s, 0.7, torso_surface_z(x, 0.745) + 0.008)], [(0.006, 0.006)] * 2, CORD, up=(0, 0, 1))
+        p.box((x + 0.007 * s, 0.69, torso_surface_z(x, 0.745) + 0.009), (0.016, 0.026, 0.016), BAND)
     build_yoke(p)
     build_head(p)
     build_beanie(p)
@@ -335,20 +398,82 @@ def build_arm():
     # round top centred on the joint: whatever the arm's rotation, the sleeve stays closed under the yoke
     p.sphere((0, 0, 0), 0.069, JACKET, segments=12, rings=8, scale=(1, 1, 1.03))
     p.loft(SLEEVE, sleeve, segments=12, power=2.2)
-    # plain white oval mark on the outside of the band (the right-hand arm wears it on the outside)
-    mx, mz = 0.0615, -0.03
-    for i in range(12):
-        a0, a1 = 2 * math.pi * i / 12, 2 * math.pi * (i + 1) / 12
-        pts = [(mx, -0.24 + 0.038 * math.sin(a), mz + 0.05 * math.cos(a)) for a in (a0, a1)]
-        p.sweep(pts, [(0.005, 0.007)] * 2, MARK, up=(1, 0, 0))
-    p.sweep([(mx + 0.001, -0.26, mz - 0.045), (mx + 0.001, -0.242, mz), (mx + 0.001, -0.214, mz + 0.05)], [(0.005, 0.007)] * 3, MARK, up=(1, 0, 0))
-    # glove: gauntlet inside the cuff, padded back, thumb wrapped round the grip
+    # glove: gauntlet inside the cuff, rounded padded hand, knuckle ridge, thumb wrapped round the grip
     p.loft([(-0.43, 0.055, 0.058, 0, 0.002), (-0.49, 0.062, 0.066, 0, 0.006)], GLOVE, segments=10)
-    p.box((0, -0.53, 0.012), (0.115, 0.11, 0.125), GLOVE, top=(1.05, 1.05))
-    p.box((0, -0.59, 0.012), (0.105, 0.035, 0.115), GLOVE, top=(1.08, 1.05))
-    p.box((0, -0.53, 0.07), (0.085, 0.08, 0.012), GLOVE_PANEL)
-    p.box((0, -0.5, 0.082), (0.042, 0.06, 0.04), GLOVE, rot=(0.4, 0, 0))  # thumb
+    p.loft([(-0.475, 0.056, 0.062, 0, 0.01), (-0.51, 0.06, 0.068, 0, 0.012), (-0.56, 0.058, 0.066, 0, 0.014),
+            (-0.6, 0.052, 0.06, 0, 0.012), (-0.615, 0.04, 0.046, 0, 0.01)], GLOVE, segments=12, power=2.6)
+    p.loft([(-0.495, 0.044, 0.008, 0, 0.074), (-0.55, 0.046, 0.008, 0, 0.078)], GLOVE_PANEL, segments=8, power=3)  # padded back
+    p.sweep([(-0.05, -0.565, 0.075), (0, -0.568, 0.08), (0.05, -0.565, 0.075)], [(0.012, 0.014)] * 3, GLOVE_PANEL, up=(0, 1, 0))  # knuckles
+    p.loft([(-0.0, 0.017, 0.019), (-0.055, 0.016, 0.018), (-0.07, 0.011, 0.012)], GLOVE, segments=8, center=(0, -0.49, 0.075), rot=(0.5, 0, 0))  # thumb
     return p.mesh('Arm')
+
+
+SKI_LEN, SKI_THICK, SKI_COLS = 0.92, 0.045, 5  # half length, thickness, columns across the top graphic
+
+
+def ski_graphic(u, k, cols):
+    """Top colour at u (0 tail .. 1 tip) and column k: black, white tail, two dithered pixel blocks."""
+    if u < 0.08:
+        return SKI_WHITE
+    rnd = ((int(u * 997) * 73856093) ^ (k * 19349663)) % 100  # stable per cell
+    for u0, u1 in ((0.1, 0.34), (0.63, 0.79)):  # tail block, tip block
+        if u0 <= u <= u1:
+            d = (u - u0) / (u1 - u0) + 0.55 * k / (cols - 1)  # the block runs diagonally across the ski
+            if 0.25 < d < 1.25:
+                if u > 0.6 and k == cols - 1 and 0.7 < u < 0.76:
+                    return SKI_BLUE
+                return SKI_LIGHT if rnd < 45 else SKI_GREY if rnd < 78 else SKI_BLACK
+    return SKI_BLACK
+
+
+def build_ski():
+    """Freestyle twin tip: rounded tip and tail, both kicked up, a little sidecut; the top split into
+    columns and short sections so the graphic reads as chunky pixels."""
+    p = Part()
+    bm = p.bm
+    n = 38
+    zs = [-SKI_LEN + 2 * SKI_LEN * i / n for i in range(n + 1)]
+    rings = []
+    for z in zs:
+        a = abs(z)
+        w = 0.06 + 0.008 * (a / SKI_LEN) ** 2  # sidecut: narrow waist, wider shovels
+        if a > 0.8:  # round the ends in plan view
+            w *= max(0.25, math.sqrt(max(0.0, 1 - ((a - 0.8) / (SKI_LEN - 0.8 + 0.01)) ** 2)))
+        rise = max(0.0, (a - 0.62) / (SKI_LEN - 0.62)) ** 2
+        lift = rise * (0.1 if z > 0 else 0.075)  # tip a bit higher than the tail
+        t = SKI_THICK * (1 - 0.45 * rise)
+        lo, hi = lift - t / 2, lift + t / 2
+        pts = [(-w, lo), (w, lo)] + [(w - 2 * w * c / SKI_COLS, hi) for c in range(SKI_COLS + 1)]
+        rings.append([bm.verts.new((x, y, z)) for x, y in pts])
+    m = len(rings[0])
+    for i, (ra, rb) in enumerate(zip(rings, rings[1:])):
+        u = (zs[i] + zs[i + 1]) / 2 / (2 * SKI_LEN) + 0.5
+        for j in range(m):
+            jj = (j + 1) % m
+            if j == 0:
+                color = SKI_EDGE  # base
+            elif 2 <= j < 2 + SKI_COLS:
+                color = ski_graphic(u, j - 2, SKI_COLS)
+            else:
+                color = SKI_BLACK  # sidewalls
+            p.paint([bm.faces.new((ra[j], ra[jj], rb[jj], rb[j]))], color)
+    p.paint([bm.faces.new(list(reversed(rings[0]))), bm.faces.new(rings[-1])], SKI_BLACK)
+    # bindings in front of and behind the boot, same place as the shared ski
+    p.box((0, 0.045, 0.11), (0.09, 0.05, 0.07), BINDING)
+    p.box((0, 0.05, -0.26), (0.09, 0.06, 0.08), BINDING)
+    p.box((0, 0.083, -0.26), (0.092, 0.012, 0.082), SKI_GREY)
+    return p.mesh('Ski')
+
+
+def build_pole():
+    """Shorter than the shared pole: the grip stays in the glove (same height above the origin), the
+    shaft ends about 15 cm sooner, so the baskets sit at the ankles rather than below the skis."""
+    p = Part()
+    p.cyl((0, 0.045, 0), 0.016, 0.99, POLE)
+    p.cyl((0, 0.53, 0), 0.028, 0.14, GRIP, radius_top=0.025)
+    p.cyl((0, -0.35, 0), 0.065, 0.012, GRIP)
+    p.cyl((0, -0.43, 0), 0.004, 0.04, SKI_EDGE, radius_top=0.016)
+    return p.mesh('Pole')
 
 
 lowpoly.build_character(
@@ -358,6 +483,6 @@ lowpoly.build_character(
     thighs=build_thighs,
     torso=build_torso,
     arm=build_arm,
-    pole=lambda: lowpoly.pole(POLE, GRIP, GRIP, SKI_EDGE),
-    ski=lambda: lowpoly.ski(SKI_EDGE, SKI_EDGE, SKI_EDGE, SKI_TOP, BINDING),
+    pole=build_pole,
+    ski=build_ski,
 )
