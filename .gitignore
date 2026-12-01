@@ -34,3 +34,6 @@ art/preview-*.png
 # RPI workflow documents and PR descriptions (kept local)
 .agents/artifacts/
 .humanlayer/
+
+# skier review renders and the local script that makes them
+art/review/

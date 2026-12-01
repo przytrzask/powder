@@ -58,8 +58,9 @@ class Part:
         self.col = self.bm.loops.layers.color.new('Col')
 
     def paint(self, faces, color):
-        c = rgba(color)
+        """`color` is a hex string, or a function of a face's centre (game coordinates) returning one."""
         for f in faces:
+            c = rgba(color(f.calc_center_median()) if callable(color) else color)
             for loop in f.loops:
                 loop[self.col] = c
 
@@ -90,18 +91,77 @@ class Part:
         s = Matrix.Diagonal((*scale, 1))
         self._finish(verts, color, self._matrix(center, rot) @ s @ UPRIGHT)
 
-    def sphere(self, center, radius, color, segments=8, rings=6, scale=(1, 1, 1), cut=None):
-        """Low-poly sphere; `cut=(point, normal)` removes everything behind that plane."""
+    def sphere(self, center, radius, color, segments=8, rings=6, scale=(1, 1, 1), cut=None, cuts=(), deform=None):
+        """Low-poly sphere; `cut=(point, normal)` removes everything behind that plane (`cuts`: several
+        planes, e.g. two for a band). `deform(v) -> v` reshapes it, v relative to `center` after `scale`."""
         verts = bmesh.ops.create_uvsphere(self.bm, u_segments=segments, v_segments=rings, radius=radius)['verts']
         s = Matrix.Diagonal((*scale, 1))
         bmesh.ops.transform(self.bm, matrix=Matrix.Translation(center) @ s @ UPRIGHT, verts=verts)
-        if cut:
+        if deform:
+            c = Vector(center)
+            for v in verts:
+                v.co = c + Vector(deform(v.co - c))
+        for point, normal in ([cut] if cut else []) + list(cuts):
             edges = list({e for v in verts for e in v.link_edges})
             faces = list({f for v in verts for f in v.link_faces})
-            res = bmesh.ops.bisect_plane(self.bm, geom=verts + edges + faces, plane_co=cut[0], plane_no=cut[1], clear_inner=True)
+            res = bmesh.ops.bisect_plane(self.bm, geom=verts + edges + faces, plane_co=point, plane_no=normal, clear_inner=True)
             verts = [g for g in res['geom'] if isinstance(g, bmesh.types.BMVert)] + [v for v in verts if v.is_valid]
             verts = list({v for v in verts if v.is_valid})
         self._finish(verts, color, Matrix.Identity(4))
+
+    def loft(self, rings, color, segments=8, power=2.0, caps=True, center=(0, 0, 0), rot=(0, 0, 0)):
+        """Tube along y through `rings` of (y, rx, rz) or (y, rx, rz, cx, cz). The cross-section is a
+        superellipse (power 2: ellipse, higher: boxier) with a face, not an edge, at the front (+z).
+        `color` is a hex string or a function (ring index, segment index, face centre) -> hex, where
+        segment 0 is the front face, counting towards +x, and caps get segment index None (face centres
+        are in the loft's own frame). `rot` then `center` place the tube, e.g. rot=(0, 0, -pi/2) runs it along +x."""
+        bm = self.bm
+        e = 2 / power
+        rows = []
+        for r in rings:
+            y, rx, rz = r[:3]
+            cx, cz = r[3:5] if len(r) > 3 else (0, 0)
+            row = []
+            for k in range(segments):
+                a = 2 * math.pi * (k + 0.5) / segments
+                sx, cz_ = math.sin(a), math.cos(a)
+                x = rx * math.copysign(abs(sx) ** e, sx)
+                z = rz * math.copysign(abs(cz_) ** e, cz_)
+                row.append(bm.verts.new((cx + x, y, cz + z)))
+            rows.append(row)
+
+        def paint(face, i, k):
+            self.paint([face], color(i, k, face.calc_center_median()) if callable(color) else color)
+
+        for i, (a, b) in enumerate(zip(rows, rows[1:])):
+            for k in range(segments):
+                j = (k + 1) % segments
+                # segment k spans vertices k-1..k, so segment 0 is centred on the front
+                paint(bm.faces.new((a[k - 1], a[k], b[k], b[k - 1])), i, k)
+        if caps:
+            paint(bm.faces.new(list(reversed(rows[0]))), 0, None)
+            paint(bm.faces.new(rows[-1]), len(rows) - 2, None)
+        if center != (0, 0, 0) or rot != (0, 0, 0):
+            bmesh.ops.transform(bm, matrix=self._matrix(center, rot), verts=[v for row in rows for v in row])
+
+    def sweep(self, points, sizes, color, up=(0, 1, 0)):
+        """Bar with a rectangular section along the path `points`; `sizes[i]` is the (width, height) of
+        the section at points[i], height measured along `up` (squared to the path), width across."""
+        bm = self.bm
+        pts = [Vector(p) for p in points]
+        rows = []
+        for i, (p, (w, h)) in enumerate(zip(pts, sizes)):
+            t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            side = t.cross(Vector(up)).normalized()
+            hv = side.cross(t).normalized()
+            rows.append([bm.verts.new(p + side * (w / 2) * sx + hv * (h / 2) * sy) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        faces = []
+        for a, b in zip(rows, rows[1:]):
+            for k in range(4):
+                j = (k + 1) % 4
+                faces.append(bm.faces.new((a[k], a[j], b[j], b[k])))
+        faces += [bm.faces.new(list(reversed(rows[0]))), bm.faces.new(rows[-1])]
+        self.paint(faces, color)
 
     def mesh(self, name, shift=(0, 0, 0)):
         """`shift` re-origins the part after authoring it in absolute game coordinates, e.g. Torso

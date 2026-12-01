@@ -23,10 +23,11 @@ export const CAMERA_MODES: Options<CameraMode> = [
 const CAMERA_KEY = 'powder.camera'
 
 /** Skier models: `id` is the file in public/models (built by the art/skier*.py scripts). */
-export type CharacterId = 'skier' | 'skier-blue'
+export type CharacterId = 'skier' | 'skier-blue' | 'skier-glasses'
 export const CHARACTERS: Options<CharacterId> = [
   { id: 'skier', label: 'Orange' },
   { id: 'skier-blue', label: 'Blue' },
+  { id: 'skier-glasses', label: 'Glasses' },
 ]
 const CHARACTER_KEY = 'powder.character'
 
