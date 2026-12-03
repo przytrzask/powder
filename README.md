@@ -12,15 +12,17 @@ pnpm format    # fix formatting
 
 ## Controls
 
-| Key   | On the snow                     | In the air |
-| ----- | ------------------------------- | ---------- |
-| ← / → | turn                            | spin       |
-| ↑     | brake                           | backflip   |
-| ↓     | tuck                            | frontflip  |
-| Space | jump                            |            |
-| Shift |                                 | grab       |
-| C     | switch camera (Classic / Chase) |            |
-| Esc   | pause                           |            |
+| Key   | On the snow                     | In the air  |
+| ----- | ------------------------------- | ----------- |
+| ← / → | turn                            | spin        |
+| ↑     | brake                           | backflip    |
+| ↓     | tuck                            | frontflip   |
+| Space | jump                            |             |
+| Shift |                                 | Safety grab |
+| X     |                                 | Mute grab   |
+| Z     |                                 | Tail grab   |
+| C     | switch camera (Classic / Chase) |             |
+| Esc   | pause                           |             |
 
 Let go of the arrows mid-air and the rotation finishes itself. Flip + spin = Cork.
 Press Space on a kicker to pop — the closer to the lip, the higher. Kickers come in three sizes.

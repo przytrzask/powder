@@ -1,6 +1,6 @@
 import { COURSE, PHYS, SCORE } from './config'
 import { bucketObstacles, type Course, type Obstacle } from './course'
-import { judgeLanding } from './tricks'
+import { type GrabKind, judgeLanding } from './tricks'
 
 export type Input = {
   left: boolean
@@ -11,7 +11,20 @@ export type Input = {
   jump: boolean
   /** live for as long as Space is down: loads a ramp pop while held, fires it on release */
   jumpHeld: boolean
+  /** Shift: Safety (same-side hand, outside edge under the boot) */
   grab: boolean
+  /** X: Mute (opposite hand across the body, outside edge in front of the boot) */
+  mute: boolean
+  /** Z: Tail grab (hand reaches back to the tail) */
+  tail: boolean
+}
+
+/** Which grab the held keys ask for; with several down, the most specific wins. */
+export function heldGrab(input: Input): GrabKind | null {
+  if (input.mute) return 'mute'
+  if (input.tail) return 'tail'
+  if (input.grab) return 'safety'
+  return null
 }
 
 export type SimEvent =
@@ -40,8 +53,11 @@ export type Skier = {
   /** largest |spin| reached during this jump — a twist-and-return is a shifty */
   peakSpin: number
   flip: number
+  /** seconds held this jump, all grabs together */
   grabTime: number
-  grabbing: boolean
+  /** seconds held this jump, per grab: the one held longest names the trick */
+  grabTimes: Record<GrabKind, number>
+  grabbing: GrabKind | null
   switchStance: boolean
   tuck: boolean
   crashT: number
@@ -70,6 +86,15 @@ export type Sim = {
   finished: boolean
 }
 
+const noGrabs = (): Record<GrabKind, number> => ({ safety: 0, mute: 0, tail: 0 })
+
+/** The grab held longest this jump. */
+export function mainGrab(times: Record<GrabKind, number>): GrabKind {
+  let best: GrabKind = 'safety'
+  for (const kind of ['mute', 'tail'] as const) if (times[kind] > times[best]) best = kind
+  return best
+}
+
 const emptyCombo = (): Combo => ({ base: 0, count: 0, tricks: [], bankIn: 0 })
 
 export function createSim(course: Course): Sim {
@@ -89,7 +114,8 @@ export function createSim(course: Course): Sim {
       peakSpin: 0,
       flip: 0,
       grabTime: 0,
-      grabbing: false,
+      grabTimes: noGrabs(),
+      grabbing: null,
       switchStance: false,
       tuck: false,
       crashT: 0,
@@ -124,7 +150,8 @@ function crash(sim: Sim, reason: string, events: SimEvent[], tumbleDir = Math.si
   s.y = 0
   s.vy = 0
   s.spin = s.flip = s.grabTime = 0
-  s.grabbing = false
+  s.grabTimes = noGrabs()
+  s.grabbing = null
   s.switchStance = false
   s.pop = 0
 }
@@ -157,6 +184,7 @@ function launch(s: Skier, vy: number) {
   s.pop = 0
   s.rampLaunch = false
   s.spin = s.flip = s.grabTime = s.peakSpin = 0
+  s.grabTimes = noGrabs()
 }
 
 /**
@@ -173,7 +201,17 @@ function launchOffRamp(s: Skier, events: SimEvent[], h = s.y) {
 
 const CRASH_REASON: Record<Obstacle['kind'], string> = { tree: 'Hugged a tree', rock: 'Hit a rock', pole: 'Hit the lift' }
 
-const NO_INPUT: Input = { left: false, right: false, up: false, down: false, jump: false, jumpHeld: false, grab: false }
+const NO_INPUT: Input = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jump: false,
+  jumpHeld: false,
+  grab: false,
+  mute: false,
+  tail: false,
+}
 
 export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   const events: SimEvent[] = []
@@ -241,8 +279,11 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     if (input.up) s.flip += PHYS.flipRate * dt
     if (input.down) s.flip -= PHYS.flipRate * dt
     if (!input.up && !input.down) s.flip = settle(s.flip, assistTarget(s.flip, Math.PI * 2, PHYS.flipCommit, PHYS.flipCommit), dt)
-    s.grabbing = input.grab
-    if (input.grab) s.grabTime += dt
+    s.grabbing = heldGrab(input)
+    if (s.grabbing) {
+      s.grabTime += dt
+      s.grabTimes[s.grabbing] += dt
+    }
     s.speed = Math.max(0, s.speed - PHYS.drag * s.speed * s.speed * dt)
   }
 
@@ -270,7 +311,7 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     if (s.y <= 0) {
       s.y = 0
       s.airborne = false
-      const result = judgeLanding(s.spin, s.flip, s.grabTime, s.airTime, s.peakSpin)
+      const result = judgeLanding(s.spin, s.flip, s.grabTime, s.airTime, s.peakSpin, mainGrab(s.grabTimes))
       if (!result.clean) {
         crash(sim, result.reason, events)
       } else {
@@ -286,7 +327,8 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
         }
       }
       s.spin = s.flip = s.grabTime = 0
-      s.grabbing = false
+      s.grabTimes = noGrabs()
+      s.grabbing = null
     }
   }
 
