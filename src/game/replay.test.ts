@@ -9,7 +9,17 @@ import { createSim, type Input, stepSim, type SimEvent } from './sim'
 // Runs saved in dev with `__powder.saveRun()` and checked in here are replayed by the tests below.
 const saved = import.meta.glob<unknown>('./replays/*.json', { eager: true, import: 'default' })
 
-const idle: Input = { left: false, right: false, up: false, down: false, jump: false, jumpHeld: false, grab: false }
+const idle: Input = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jump: false,
+  jumpHeld: false,
+  grab: false,
+  mute: false,
+  tail: false,
+}
 
 /** The sim state a replay must reproduce exactly (the course and the obstacle lookup are rebuilt from the seed). */
 const outcome = ({ sim, events }: ReturnType<typeof replay>) => ({
@@ -54,7 +64,7 @@ const scripted = (step: number): Input => ({
 
 describe('recorded runs', () => {
   it('packs every input combination losslessly', () => {
-    for (let packed = 0; packed < 128; packed++) expect(packInput(unpackInput(packed))).toBe(packed)
+    for (let packed = 0; packed < 512; packed++) expect(packInput(unpackInput(packed))).toBe(packed)
     expect(unpackInput(packInput({ ...idle, left: true, jumpHeld: true }))).toEqual({ ...idle, left: true, jumpHeld: true })
   })
 

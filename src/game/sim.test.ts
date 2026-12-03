@@ -5,7 +5,17 @@ import type { Course } from './course'
 import { createSim, stepSim, type Input, type SimEvent } from './sim'
 import { judgeLanding } from './tricks'
 
-const idle: Input = { left: false, right: false, up: false, down: false, jump: false, jumpHeld: false, grab: false }
+const idle: Input = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jump: false,
+  jumpHeld: false,
+  grab: false,
+  mute: false,
+  tail: false,
+}
 const DT = 1 / 120
 
 const emptyCourse = (over: Partial<Course> = {}): Course => ({ obstacles: [], ramps: [], gates: [], liftX: -100, length: 5000, ...over })
@@ -19,7 +29,7 @@ function run(sim: ReturnType<typeof createSim>, seconds: number, input: (t: numb
 describe('judgeLanding', () => {
   it('names and scores a clean backflip 360 with a grab', () => {
     const r = judgeLanding(Math.PI * 2, Math.PI * 2, 0.5, 1.2)
-    expect(r).toMatchObject({ clean: true, name: 'Cork 360 Grab', switchStance: false })
+    expect(r).toMatchObject({ clean: true, name: 'Cork 360 Safety', switchStance: false })
   })
 
   it('adds Shifty to a flip, but not to a spin', () => {
@@ -71,7 +81,15 @@ describe('stepSim', () => {
   })
 
   it('grabbing through the landing is fine', () => {
-    expect(tapInAir('grab', 5)).toMatchObject({ type: 'trick', name: 'Grab' })
+    expect(tapInAir('grab', 5)).toMatchObject({ type: 'trick', name: 'Safety' })
+  })
+
+  it('names the grab by its key, and a Mute is worth more than a Safety', () => {
+    const mute = tapInAir('mute', 5)
+    const safety = tapInAir('grab', 5)
+    expect(mute).toMatchObject({ type: 'trick', name: 'Mute' })
+    expect(tapInAir('tail', 5)).toMatchObject({ type: 'trick', name: 'Tail Grab' })
+    expect(mute?.type === 'trick' && safety?.type === 'trick' && mute.points > safety.points).toBe(true)
   })
 
   it('accelerates downhill and tuck is faster than brake', () => {

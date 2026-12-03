@@ -16,7 +16,7 @@ export type Recording = {
   inputs: number[]
 }
 
-// bit values for packing an Input into one number per step (7 flags, so recordings stay small as JSON)
+// bit values for packing an Input into one number per step (9 flags, so recordings stay small as JSON)
 const FLAGS = [
   ['left', 1],
   ['right', 2],
@@ -25,6 +25,8 @@ const FLAGS = [
   ['jump', 16],
   ['jumpHeld', 32],
   ['grab', 64],
+  ['mute', 128],
+  ['tail', 256],
 ] as const satisfies readonly (readonly [keyof Input, number])[]
 
 export function packInput(input: Input) {
@@ -43,6 +45,8 @@ export function unpackInput(packed: number): Input {
     jump: has(16),
     jumpHeld: has(32),
     grab: has(64),
+    mute: has(128),
+    tail: has(256),
   }
 }
 
@@ -73,6 +77,6 @@ export function isRecording(value: unknown): value is Recording {
     typeof r.seed === 'number' &&
     typeof r.dt === 'number' &&
     Array.isArray(r.inputs) &&
-    r.inputs.every((n) => Number.isInteger(n) && typeof n === 'number' && n >= 0 && n < 128)
+    r.inputs.every((n) => Number.isInteger(n) && typeof n === 'number' && n >= 0 && n < 512)
   )
 }
