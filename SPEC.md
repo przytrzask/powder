@@ -18,20 +18,23 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - Low-poly pines, snowy boulders, slalom gate flags, rainbow-striped jump ramps, decorative chairlift
 - Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
 - Carved ski tracks left behind the skier
+- Skier motion: freeride carry (hands forward, poles trailing low), banks into turns with knee angulation and the shoulders kept down the fall line, inside pole plant at the start of each turn; flips pull into a tuck and open up to land; each grab is its own pose with the hand on the ski
 - HUD: dark glass card top-right — YOUR RUN timer, distance (m), speed (km/h), style (pts)
 
 ## Controls (desktop keyboard only)
 
-| Key   | On ground         | In air           |
-| ----- | ----------------- | ---------------- |
-| ← / → | turn              | spin             |
-| ↑     | brake (slow down) | flip (backflip)  |
-| ↓     | tuck (speed up)   | flip (frontflip) |
-| Space | jump              | —                |
-| Shift | —                 | grab (hold)      |
-| Enter | start / restart   |                  |
-| C     | switch camera     |                  |
-| Esc   | pause             |                  |
+| Key   | On ground         | In air             |
+| ----- | ----------------- | ------------------ |
+| ← / → | turn              | spin               |
+| ↑     | brake (slow down) | flip (backflip)    |
+| ↓     | tuck (speed up)   | flip (frontflip)   |
+| Space | jump              | —                  |
+| Shift | —                 | Safety grab (hold) |
+| X     | —                 | Mute grab (hold)   |
+| Z     | —                 | Tail grab (hold)   |
+| Enter | start / restart   |                    |
+| C     | switch camera     |                    |
+| Esc   | pause             |                    |
 
 (Grab is Shift, not Cmd: macOS suppresses keyup events while Cmd is held, and Cmd combos hit browser shortcuts.)
 
@@ -39,7 +42,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - One fixed-length course (map 1, seeded, 1400 m), start → finish line. The clock stops at the line; the skier brakes to a stop in the run-out, and any trick still in the air counts before results show
 - Kickers in three sizes (0.8 / 1.3 / 2.2 m) — air time grows with height. Space on a kicker pops (stronger near the lip, small grace window just after); Space elsewhere is a small ollie
-- Tricks: spins (per 180°), flips (per 360°), corks (flip + spin), shifty (~90° twist and back, no spin), grabs (per held time). Must land with skis roughly aligned with travel direction, upright, and not grabbing — otherwise it's a crash
+- Tricks: spins (per 180°), flips (per 360°), corks (flip + spin), shifty (~90° twist and back, no spin), grabs (per held time; Safety, Mute and Tail Grab, named after the one held longest, Mute worth the most). Must land with skis roughly aligned with travel direction, upright, and not grabbing — otherwise it's a crash
 - Clean landings add tricks to a **combo pot**; each extra trick in the chain raises the multiplier. The pot banks into Style after ~2.5 s of clean riding
 - **Crash** (hit tree/rock/lift pole, or bad landing): lose the unbanked pot, tumble briefly, speed cut heavily → next trick is harder
 - Passing between gate flags: small style bonus

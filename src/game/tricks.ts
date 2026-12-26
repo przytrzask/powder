@@ -1,5 +1,14 @@
 import { PHYS, SCORE } from './config'
 
+export type GrabKind = 'safety' | 'mute' | 'tail'
+
+/** Name and worth of each grab; a Mute reaches across the body, so it scores a little more. */
+export const GRABS: Record<GrabKind, { name: string; perSecond: number }> = {
+  safety: { name: 'Safety', perSecond: SCORE.grabPerSecond },
+  mute: { name: 'Mute', perSecond: SCORE.grabPerSecond * 1.3 },
+  tail: { name: 'Tail Grab', perSecond: SCORE.grabPerSecond * 1.15 },
+}
+
 export type Landing = { clean: true; name: string | null; points: number; switchStance: boolean } | { clean: false; reason: string }
 
 const residual = (angle: number, period: number) => {
@@ -10,7 +19,14 @@ const residual = (angle: number, period: number) => {
 const FLIP_WORDS = ['', '', 'Double ', 'Triple ', 'Quad ']
 
 /** Judge a landing from the rotation accumulated in the air. */
-export function judgeLanding(spin: number, flip: number, grabTime: number, airTime: number, peakSpin = 0): Landing {
+export function judgeLanding(
+  spin: number,
+  flip: number,
+  grabTime: number,
+  airTime: number,
+  peakSpin = 0,
+  grab: GrabKind = 'safety',
+): Landing {
   if (residual(spin, Math.PI) > PHYS.landSpinTolerance) return { clean: false, reason: 'Sideways landing' }
   if (residual(flip, Math.PI * 2) > PHYS.landFlipTolerance) return { clean: false, reason: 'Over-rotated' }
 
@@ -38,8 +54,8 @@ export function judgeLanding(spin: number, flip: number, grabTime: number, airTi
     points += SCORE.shifty
   }
   if (grabTime >= SCORE.minGrab) {
-    parts.push('Grab')
-    points += Math.round(grabTime * SCORE.grabPerSecond)
+    parts.push(GRABS[grab].name)
+    points += Math.round(grabTime * GRABS[grab].perSecond)
   }
   if (parts.length === 0 && airTime > 0.9) {
     parts.push('Big Air')

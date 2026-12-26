@@ -8,7 +8,7 @@ import { attachInput, readInput } from '../game/input'
 import { advance, poseOf } from '../game/loop'
 import { record } from '../game/replay'
 import { drawPose, runtime } from '../game/runtime'
-import { assistTarget, type Input, stepSim, timeBonus, type SimEvent } from '../game/sim'
+import { assistTarget, type Input, mainGrab, type Skier as SkierState, stepSim, timeBonus, type SimEvent } from '../game/sim'
 import { canSendPhase, sendPhase, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
 import { judgeLanding } from '../game/tricks'
@@ -74,11 +74,11 @@ function handle(events: SimEvent[]) {
 }
 
 /** What you'd land if you let go of the arrows right now (the assist finishes the rotation). */
-function airReadout(spin: number, flip: number, grabTime: number, airTime: number, peakSpin: number) {
+function airReadout({ spin, flip, grabTime, grabTimes, airTime, peakSpin }: SkierState) {
   const spinTo = assistTarget(spin, Math.PI, PHYS.firstSpinCommit, PHYS.spinCommit)
   const flipTo = assistTarget(flip, Math.PI * 2, PHYS.flipCommit, PHYS.flipCommit)
   const shiftyPeak = Math.max(peakSpin, spinTo === 0 ? Math.abs(spin) : 0)
-  const next = judgeLanding(spinTo, flipTo, grabTime, airTime, shiftyPeak)
+  const next = judgeLanding(spinTo, flipTo, grabTime, airTime, shiftyPeak, mainGrab(grabTimes))
   return next.clean && next.name !== null ? `${next.name}…` : '…'
 }
 
@@ -138,7 +138,7 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
         useGame.setState({
           hud: { time: sim.time, distance: Math.min(s.z, sim.course.length), speed: s.speed * 3.6, style: sim.style },
           combo: c.count > 0 ? { tricks: [...c.tricks], base: c.base, count: c.count } : null,
-          air: s.airborne ? airReadout(s.spin, s.flip, s.grabTime, s.airTime, s.peakSpin) : null,
+          air: s.airborne ? airReadout(s) : null,
         })
       }
     }

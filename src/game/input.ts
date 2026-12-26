@@ -3,7 +3,7 @@ import type { Input } from './sim'
 const held = new Set<string>()
 let jumpQueued = false
 
-const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'ShiftLeft', 'ShiftRight'])
+const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ'])
 
 function onKeyDown(e: KeyboardEvent) {
   if (GAME_KEYS.has(e.code)) e.preventDefault()
@@ -42,6 +42,8 @@ export function readInput(): Input {
     jump: jumpQueued,
     jumpHeld: held.has('Space'),
     grab: held.has('ShiftLeft') || held.has('ShiftRight'),
+    mute: held.has('KeyX'),
+    tail: held.has('KeyZ'),
   }
   jumpQueued = false
   return input
