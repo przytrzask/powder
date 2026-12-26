@@ -184,6 +184,12 @@ button:hover {
   filter: brightness(1.1);
 }
 
+/* 2px ring + 2px offset fills the 4px gap between picker options exactly */
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 button.secondary {
   background: rgba(255, 255, 255, 0.12);
 }
