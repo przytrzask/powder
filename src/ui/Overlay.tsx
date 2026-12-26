@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 import { startRun } from '../game/runtime'
 import { CAMERA_MODES, CHARACTERS, type Option, sendPhase, useGame } from '../game/store'
+import { attachMenuKeys } from './menuKeys'
 
 import './overlay.css'
 
@@ -59,12 +60,20 @@ function Picker<T extends string>({
   onChange: (id: T) => void
 }) {
   return (
-    <div className="picker">
-      <span className="label">{label}</span>
+    <div className="picker" role="group" aria-label={label}>
+      <span className="label" aria-hidden>
+        {label}
+      </span>
       <div className="segmented">
         {options.map((o) => (
           <button
             key={o.id}
+            type="button"
+            aria-pressed={o.id === value}
+            // a mouse click doesn't take focus, so Enter still starts the run after picking a skier
+            onMouseDown={(e) => {
+              e.preventDefault()
+            }}
             className={o.id === value ? 'active' : ''}
             onClick={() => {
               onChange(o.id)
@@ -210,16 +219,7 @@ function ResultsScreen() {
 export function Overlay() {
   const phase = useGame((s) => s.phase)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const p = useGame.getState().phase
-      if (e.code === 'Enter' && (p === 'menu' || p === 'finished')) startRun()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [])
+  useEffect(() => attachMenuKeys(), [])
 
   return (
     <div className="overlay">

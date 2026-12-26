@@ -1,16 +1,24 @@
 import type { Input } from './sim'
+import { useGame } from './store'
 
 const held = new Set<string>()
 let jumpQueued = false
 
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ'])
 
+/** Only a run takes the game keys; on every other screen they belong to the browser (Space presses the focused button). */
 function onKeyDown(e: KeyboardEvent) {
+  if (useGame.getState().phase !== 'playing') return
   if (GAME_KEYS.has(e.code)) e.preventDefault()
-  if (e.code === 'Space' && !e.repeat) jumpQueued = true
+  if (e.code === 'Space') {
+    // a repeat may come from a press made while paused, which must not load or fire a jump
+    if (e.repeat) return
+    jumpQueued = true
+  }
   held.add(e.code)
 }
 
+/** Runs on every screen, so a key let go while paused isn't still held after resuming. */
 function onKeyUp(e: KeyboardEvent) {
   held.delete(e.code)
 }
