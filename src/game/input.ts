@@ -23,18 +23,12 @@ function onKeyUp(e: KeyboardEvent) {
   held.delete(e.code)
 }
 
-function onBlur() {
-  held.clear()
-}
-
 export function attachInput() {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
-  window.addEventListener('blur', onBlur)
   return () => {
     window.removeEventListener('keydown', onKeyDown)
     window.removeEventListener('keyup', onKeyUp)
-    window.removeEventListener('blur', onBlur)
   }
 }
 
@@ -57,6 +51,7 @@ export function readInput(): Input {
   return input
 }
 
+/** Forgets every held key and queued jump: at the start of a run, and when the window loses focus (`pause.ts`). */
 export function resetInput() {
   held.clear()
   jumpQueued = false
