@@ -264,7 +264,8 @@ export function Skier() {
   const hip = useRef<THREE.Group>(null!) // pivot at the waist, carries torso and arms
   const armL = useRef<THREE.Group>(null!)
   const armR = useRef<THREE.Group>(null!)
-  const skis = useRef<THREE.Group>(null!)
+  const feet = useRef<THREE.Group>(null!) // skis and boots, pivot at the ankle
+  const skis = useRef<THREE.Group>(null!) // just the pair of skis, hidden while they fly off in a crash
   const poles = useRef<THREE.Group[]>([]) // pivot at the grip
   const gear = useRef<THREE.Group>(null!)
   const loose = useRef<Loose[]>([])
@@ -335,6 +336,9 @@ export function Skier() {
       shins.current.rotation.set(0, 0, 0)
       thighs.current.rotation.set(0, 0, 0)
       hip.current.rotation.set(0, 0, 0)
+      // the boots stay on in a crash, back under the legs even if it cut a grab short
+      feet.current.position.y = ANKLE_Y
+      feet.current.rotation.set(0, 0, 0)
       for (const k of Object.values(sp)) k.x = k.v = 0
       ps.takeoff = ps.landing = runtime.takeoff = runtime.landing = 0
       ps.plant = [0, 0]
@@ -432,12 +436,12 @@ export function Skier() {
     pivot.current.rotation.x = s.airborne ? -at.flip : dampAngle(pivot.current.rotation.x, 0, 20, dt)
     pivot.current.rotation.z = damp(pivot.current.rotation.z, target.roll, 10, dt)
 
-    // Skis: tweaked by grabs, flat on the snow otherwise.
+    // Skis and the boots in them: tweaked by grabs, flat on the snow otherwise.
     const { ski } = target
-    skis.current.position.y = damp(skis.current.position.y, ANKLE_Y + ski.lift, 16, dt)
-    skis.current.rotation.x = damp(skis.current.rotation.x, ski.x, 16, dt)
-    skis.current.rotation.y = damp(skis.current.rotation.y, ski.yaw, 16, dt)
-    skis.current.rotation.z = damp(skis.current.rotation.z, ski.z, 16, dt)
+    feet.current.position.y = damp(feet.current.position.y, ANKLE_Y + ski.lift, 16, dt)
+    feet.current.rotation.x = damp(feet.current.rotation.x, ski.x, 16, dt)
+    feet.current.rotation.y = damp(feet.current.rotation.y, ski.yaw, 16, dt)
+    feet.current.rotation.z = damp(feet.current.rotation.z, ski.z, 16, dt)
 
     // Arms and poles.
     const armSnap = ps.takeoff > 0 ? 900 : 450
@@ -469,14 +473,17 @@ export function Skier() {
         <group ref={incline}>
           <group ref={pivot} position={[0, 0.8, 0]}>
             <group ref={body} position={[0, -0.8, 0]}>
-              <group ref={skis}>
-                {[-0.16, 0.16].map((x) => (
-                  <mesh key={x} geometry={model.ski} material={model.material} position={[x, 0.04, 0.1]} castShadow />
-                ))}
+              {/* the boots and skis are placed from the snow up, so undo the pivot's height */}
+              <group ref={feet} position={[0, ANKLE_Y, 0]}>
+                <group ref={skis} position={[0, -ANKLE_Y, 0]}>
+                  {[-0.16, 0.16].map((x) => (
+                    <mesh key={x} name="Ski" geometry={model.ski} material={model.material} position={[x, 0.04, 0.1]} castShadow />
+                  ))}
+                </group>
+                <mesh name="Boots" geometry={model.boots} material={model.material} position={[0, -ANKLE_Y, 0]} castShadow />
               </group>
-              <mesh geometry={model.boots} material={model.material} castShadow />
               <group ref={shins} position={[0, ANKLE_Y, 0]}>
-                <mesh geometry={model.shins} material={model.material} castShadow />
+                <mesh name="Shins" geometry={model.shins} material={model.material} castShadow />
                 <group ref={thighs} position={[0, KNEE_Y - ANKLE_Y, 0]}>
                   <mesh geometry={model.thighs} material={model.material} castShadow />
                   <group ref={hip} position={[0, HIP_Y - KNEE_Y, 0]}>
@@ -486,7 +493,7 @@ export function Skier() {
                       { ref: armR, x: 0.33 },
                     ].map(({ ref, x }, i) => (
                       <group key={x} ref={ref} position={[x, SHOULDER_Y, 0]}>
-                        <mesh geometry={model.arm} material={model.material} castShadow />
+                        <mesh name="Arm" geometry={model.arm} material={model.material} castShadow />
                         <group
                           ref={(g) => {
                             if (g) poles.current[i] = g
