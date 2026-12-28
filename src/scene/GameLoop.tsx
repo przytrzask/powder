@@ -6,10 +6,11 @@ import { play, silence, updateAmbience } from '../game/audio'
 import { LOOP, PHYS } from '../game/config'
 import { attachInput, readInput } from '../game/input'
 import { advance, poseOf } from '../game/loop'
+import { attachAutoPause, pauseRun } from '../game/pause'
 import { record } from '../game/replay'
 import { drawPose, runtime } from '../game/runtime'
 import { assistTarget, type Input, mainGrab, type Skier as SkierState, stepSim, timeBonus, type SimEvent } from '../game/sim'
-import { canSendPhase, sendPhase, useGame } from '../game/store'
+import { sendPhase, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
 import { judgeLanding } from '../game/tricks'
 import { createRig, fogFor, updateRig } from './cameraRig'
@@ -89,15 +90,13 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
   const lastInput = useRef<Input | null>(null)
 
   useEffect(() => attachInput(), [])
+  useEffect(() => attachAutoPause(), [])
 
   // Keyboard shortcuts for menus.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
-        if (canSendPhase({ type: 'PAUSE' })) {
-          sendPhase({ type: 'PAUSE' })
-          silence()
-        } else sendPhase({ type: 'RESUME' })
+        if (!pauseRun()) sendPhase({ type: 'RESUME' })
       } else if (e.code === 'KeyC' && !e.repeat) useGame.getState().cycleCamera()
     }
     window.addEventListener('keydown', onKey)

@@ -38,6 +38,8 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 In menus, Tab moves between buttons and Space or Enter presses the focused one. Enter starts a run on the title and results screens when no button is focused; picking an option with the mouse doesn't focus it.
 
+Losing window focus or hiding the tab pauses a run; coming back leaves it paused until the player resumes.
+
 (Grab is Shift, not Cmd: macOS suppresses keyup events while Cmd is held, and Cmd combos hit browser shortcuts.)
 
 ## Rules
