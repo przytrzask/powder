@@ -127,8 +127,11 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
         handle(stepSim(sim, input, LOOP.dt))
         return !sim.finished
       })
-      const turning = lastInput.current !== null && (lastInput.current.left || lastInput.current.right)
-      updateAmbience(s.speed, turning ? 1 : 0.2, s.airborne)
+      // the step that finishes the run has just silenced the ambience: updating it would turn it back on
+      if (!sim.finished) {
+        const turning = lastInput.current !== null && (lastInput.current.left || lastInput.current.right)
+        updateAmbience(s.speed, turning ? 1 : 0.2, s.airborne)
+      }
 
       hudTimer.current += delta
       if (hudTimer.current > 0.05) {
