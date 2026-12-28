@@ -147,6 +147,21 @@ describe('stepSim', () => {
     expect(events.find((e) => e.type === 'trick')).toMatchObject({ name: 'Safety' })
   })
 
+  it('a held grab landed right on the line, almost stopped, still counts before the run finishes', () => {
+    const slowHop = (length: number) => {
+      const sim = createSim(emptyCourse({ length }))
+      sim.skier.speed = 0.2
+      let landedAt = Infinity
+      const events = run(sim, 2, (t) => {
+        if (t > 0 && !sim.skier.airborne) landedAt = Math.min(landedAt, sim.skier.z)
+        return { jump: t === 0, grab: true }
+      })
+      return { events, landedAt }
+    }
+    const { events } = slowHop(slowHop(5000).landedAt)
+    expect(events.map((e) => e.type)).toEqual(['jump', 'land', 'cross', 'trick', 'bank', 'finish'])
+  })
+
   it('names the grab by its key, and a Mute is worth more than a Safety', () => {
     const mute = tapInAir('mute', 0.8)
     const safety = tapInAir('grab', 0.8)

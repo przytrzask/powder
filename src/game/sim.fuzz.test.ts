@@ -39,7 +39,7 @@ function heldGrabLanding(chunks: Chunk[]): string | null {
         if (sim.skier.recoverT > 0) held = null
         if (held !== null) {
           if (sim.skier.airborne) return 'took off again without letting go'
-          if (held > graceSteps) return 'still riding with a grab held past the grace period'
+          if (held >= graceSteps) return 'still riding with a grab held past the grace period'
         }
       }
     }

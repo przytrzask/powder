@@ -422,7 +422,7 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   // Results once the skier has landed any trick in progress and come to a stop.
   if (sim.crossed) {
     sim.finishWait += dt
-    const stopped = !s.airborne && s.crashT <= 0 && s.speed < 1
+    const stopped = !s.airborne && !s.lateGrab && s.crashT <= 0 && s.speed < 1
     if (stopped || sim.finishWait > SCORE.finishTimeout) {
       if (sim.combo.count > 0) {
         const points = sim.combo.base * sim.combo.count
