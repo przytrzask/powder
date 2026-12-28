@@ -48,6 +48,7 @@ export const PHYS = {
   shiftyMin: (55 * Math.PI) / 180,
   landSpinTolerance: (60 * Math.PI) / 180,
   landFlipTolerance: (75 * Math.PI) / 180,
+  grabGrace: 0.1, // seconds after touchdown in which letting go of a grab still lands clean
   crashDuration: 1.6,
   crashSpeedFactor: 0.3,
   // after getting up you can't crash into things for a moment (the skier blinks)
