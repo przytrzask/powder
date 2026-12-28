@@ -80,15 +80,78 @@ describe('stepSim', () => {
     expect(tapInAir('up', 0.55)).toMatchObject({ type: 'trick', name: 'Backflip' })
   })
 
-  it('grabbing through the landing is fine', () => {
-    expect(tapInAir('grab', 5)).toMatchObject({ type: 'trick', name: 'Safety' })
+  /** A plain hop holding `key` from takeoff until `late` seconds after touchdown; `after` is extra input once landed. */
+  function grabHop(key: 'grab' | 'mute' | 'tail', late: number, after: Partial<Input> = {}) {
+    const sim = createSim(emptyCourse())
+    sim.skier.speed = 10
+    const events: SimEvent[] = []
+    let sinceLanding = 0 // steps
+    let landed = false
+    for (let i = 0; i < 240; i++) {
+      if (landed) sinceLanding++
+      const holding = !landed || sinceLanding < Math.round(late / DT)
+      const step = stepSim(sim, { ...idle, jump: i === 0, [key]: holding, ...(landed ? after : {}) }, DT)
+      if (step.some((e) => e.type === 'land')) landed = true
+      events.push(...step)
+    }
+    return { sim, events, outcomes: events.filter((e) => e.type === 'trick' || e.type === 'crash') }
+  }
+
+  it.each(['grab', 'mute', 'tail'] as const)('holding %s through the landing crashes', (key) => {
+    const { sim, outcomes } = grabHop(key, 1)
+    expect(outcomes).toEqual([{ type: 'crash', reason: "Didn't let go", lost: 0 }])
+    expect(sim.combo.count).toBe(0)
+  })
+
+  it('letting go of a grab within the grace period lands clean, worth what it was at touchdown', () => {
+    const onTime = grabHop('grab', 0)
+    const late = grabHop('grab', PHYS.grabGrace)
+    expect(onTime.outcomes).toMatchObject([{ type: 'trick', name: 'Safety' }])
+    expect(late.outcomes).toEqual(onTime.outcomes)
+  })
+
+  it('letting go just after the grace period crashes', () => {
+    expect(grabHop('grab', PHYS.grabGrace + DT).outcomes).toMatchObject([{ type: 'crash', reason: "Didn't let go" }])
+  })
+
+  it('swapping one grab key for another is not letting go', () => {
+    expect(grabHop('grab', 0, { mute: true }).outcomes).toMatchObject([{ type: 'crash', reason: "Didn't let go" }])
+  })
+
+  it('hopping again during the grace period crashes, even if the grab is let go in the air', () => {
+    const { events, outcomes } = grabHop('grab', PHYS.grabGrace / 2, { jump: true })
+    expect(outcomes[0]).toMatchObject({ type: 'crash', reason: "Didn't let go" })
+    expect(events.filter((e) => e.type === 'trick')).toHaveLength(0)
+  })
+
+  it('a held grab loses the pot, which cannot bank during the grace period', () => {
+    const sim = createSim(emptyCourse())
+    sim.combo = { base: 500, count: 2, tricks: ['360', 'Backflip'], bankIn: DT * 3 }
+    const events = run(sim, 2, (t) => ({ jump: t === 0, grab: true }))
+    expect(events.find((e) => e.type === 'crash')).toMatchObject({ reason: "Didn't let go", lost: 1000 })
+    expect(events.some((e) => e.type === 'bank')).toBe(false)
+    expect(sim.style).toBe(0)
+  })
+
+  it('a bad rotation still crashes at touchdown with its own reason', () => {
+    const sim = createSim(emptyCourse())
+    const events = run(sim, 2, (t) => ({ jump: t === 0, grab: true, right: true }))
+    expect(events.find((e) => e.type === 'crash')).toMatchObject({ reason: 'Sideways landing' })
+  })
+
+  it('past the finish line a held grab counts as let go', () => {
+    const sim = createSim(emptyCourse({ length: 5 }))
+    sim.skier.speed = 10
+    const events = run(sim, 2, (t) => ({ jump: t === 0, grab: true }))
+    expect(events.some((e) => e.type === 'crash')).toBe(false)
+    expect(events.find((e) => e.type === 'trick')).toMatchObject({ name: 'Safety' })
   })
 
   it('names the grab by its key, and a Mute is worth more than a Safety', () => {
-    const mute = tapInAir('mute', 5)
-    const safety = tapInAir('grab', 5)
+    const mute = tapInAir('mute', 0.8)
+    const safety = tapInAir('grab', 0.8)
     expect(mute).toMatchObject({ type: 'trick', name: 'Mute' })
-    expect(tapInAir('tail', 5)).toMatchObject({ type: 'trick', name: 'Tail Grab' })
+    expect(tapInAir('tail', 0.8)).toMatchObject({ type: 'trick', name: 'Tail Grab' })
     expect(mute?.type === 'trick' && safety?.type === 'trick' && mute.points > safety.points).toBe(true)
   })
 

@@ -1,6 +1,6 @@
 import { COURSE, PHYS, SCORE } from './config'
 import { bucketObstacles, type Course, type Obstacle } from './course'
-import { type GrabKind, judgeLanding } from './tricks'
+import { type GrabKind, judgeLanding, type Landing } from './tricks'
 
 export type Input = {
   left: boolean
@@ -38,6 +38,8 @@ export type SimEvent =
   | { type: 'cross' }
   | { type: 'finish' }
 
+type CleanLanding = Extract<Landing, { clean: true }>
+
 export type Combo = { base: number; count: number; tricks: string[]; bankIn: number }
 
 export type Skier = {
@@ -70,6 +72,8 @@ export type Skier = {
   pop: number
   /** set right after launching off a ramp; allows a slightly late pop */
   rampLaunch: boolean
+  /** touched down still holding a grab: `landing` counts if every grab key is let go within `left` seconds */
+  lateGrab: { left: number; landing: CleanLanding } | null
 }
 
 export type Sim = {
@@ -124,6 +128,7 @@ export function createSim(course: Course): Sim {
       onRamp: false,
       pop: 0,
       rampLaunch: false,
+      lateGrab: null,
     },
     time: 0,
     style: 0,
@@ -154,6 +159,37 @@ function crash(sim: Sim, reason: string, events: SimEvent[], tumbleDir = Math.si
   s.grabbing = null
   s.switchStance = false
   s.pop = 0
+  s.lateGrab = null
+}
+
+/** Adds a clean landing's trick, if it had one, to the combo. */
+function scoreLanding(sim: Sim, { name, points }: CleanLanding, events: SimEvent[]) {
+  if (name === null) return
+  const c = sim.combo
+  c.base += points
+  c.count += 1
+  c.tricks.push(name)
+  c.bankIn = SCORE.bankDelay
+  events.push({ type: 'trick', name, points, combo: c.count, pot: c.base * c.count })
+}
+
+function crashLateGrab(sim: Sim, events: SimEvent[]) {
+  sim.skier.lateGrab = null // also when a skier who just got up can't crash: the landing still doesn't count
+  crash(sim, "Didn't let go", events)
+}
+
+/** On the snow with a grab still held since touchdown: let go and the landing counts, run out of grace and it's a crash. */
+function settleLateGrab(sim: Sim, input: Input, dt: number, events: SimEvent[]) {
+  const late = sim.skier.lateGrab
+  if (!late) return
+  late.left -= dt
+  if (heldGrab(input) === null) {
+    sim.skier.lateGrab = null
+    scoreLanding(sim, late.landing, events)
+  } else if (late.left < dt / 2) {
+    // half a step of slack, so float rounding can't stretch the grace by a step
+    crashLateGrab(sim, events)
+  }
 }
 
 /**
@@ -221,6 +257,8 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   // Past the line the controls are off: rotations settle, and the skier brakes to a stop.
   const input = sim.crossed ? NO_INPUT : rawInput
   if (!sim.crossed) sim.time += dt
+
+  settleLateGrab(sim, input, dt, events)
 
   if (s.recoverT > 0) s.recoverT = Math.max(0, s.recoverT - dt)
   if (s.crashT > 0) {
@@ -304,6 +342,9 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     }
   }
 
+  // Taking off again doesn't get a held grab out of the last landing.
+  if (s.airborne && s.lateGrab) crashLateGrab(sim, events)
+
   if (s.airborne) {
     s.airTime += dt
     s.vy -= PHYS.gravity * dt
@@ -317,14 +358,8 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
       } else {
         events.push({ type: 'land' })
         if (result.switchStance) s.switchStance = !s.switchStance
-        if (result.name !== null) {
-          const c = sim.combo
-          c.base += result.points
-          c.count += 1
-          c.tricks.push(result.name)
-          c.bankIn = SCORE.bankDelay
-          events.push({ type: 'trick', name: result.name, points: result.points, combo: c.count, pot: c.base * c.count })
-        }
+        if (s.grabbing) s.lateGrab = { left: PHYS.grabGrace, landing: result }
+        else scoreLanding(sim, result, events)
       }
       s.spin = s.flip = s.grabTime = 0
       s.grabTimes = noGrabs()
@@ -368,8 +403,8 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     }
   }
 
-  // Bank the combo after a stretch of clean riding.
-  if (sim.combo.count > 0 && !s.airborne) {
+  // Bank the combo after a stretch of clean riding; a landing still waiting on a late grab isn't clean yet.
+  if (sim.combo.count > 0 && !s.airborne && !s.lateGrab) {
     sim.combo.bankIn -= dt
     if (sim.combo.bankIn <= 0) {
       const points = sim.combo.base * sim.combo.count

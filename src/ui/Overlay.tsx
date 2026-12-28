@@ -140,6 +140,7 @@ const CONTROLS: [string, string][] = [
   ['Shift', 'Safety grab (hold in air)'],
   ['X', 'Mute grab (hold in air)'],
   ['Z', 'Tail grab (hold in air)'],
+  ['', 'let go of a grab before you land, or you crash'],
   ['', 'quick ←/→ tap in air and let go: shifty'],
   ['', 'let go of ←→ / ↑↓ and the rotation finishes itself'],
   ['C', 'switch camera'],
