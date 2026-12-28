@@ -149,14 +149,19 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     drawn.play(1)
   })
 
-  it('rides with the skis on the snow and the boots on the skis', () => {
+  function expectSkisOnSnow() {
     const snow = terrainHeight(runtime.pose.x, runtime.pose.z)
     for (const i of [0, 1]) {
+      expect(shown(part('Ski', i))).toBe(true)
       const base = lowest(part('Ski', i))
       expect(base - snow).toBeGreaterThanOrEqual(0)
       expect(base - snow).toBeLessThan(0.05)
       expect(Math.abs(lowest(part('Boots')) - (base + SKI_THICKNESS))).toBeLessThan(0.01)
     }
+  }
+
+  it('rides with the skis on the snow and the boots on the skis', () => {
+    expectSkisOnSnow()
   })
 
   it.each(GRABS)('keeps the boots on the skis and the glove on the ski in a %s grab', (grab, hand) => {
@@ -165,9 +170,13 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     drawn.play(1)
     for (const [i, value] of seenFrom(part('Ski'), part('Boots')).entries()) expect(value).toBeCloseTo(riding[i] ?? Number.NaN, 5)
     expect(gloveToSki(part('Arm', hand), drawn.parts('Ski'))).toBeLessThan(0.02)
+
+    Object.assign(runtime.sim.skier, { airborne: false, grabbing: null })
+    drawn.play(1)
+    expectSkisOnSnow()
   })
 
-  it('loses the skis but not the boots when a grab ends in a crash', () => {
+  it('loses the skis but not the boots when a grab ends in a crash, and gets back up on them', () => {
     Object.assign(runtime.sim.skier, { airborne: true, grabbing: 'mute' })
     drawn.play(1)
     Object.assign(runtime.sim.skier, { airborne: false, grabbing: null, crashT: PHYS.crashDuration / 2 })
@@ -177,5 +186,9 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     // the legs are straight in a crash: the boots' origin is right below the ankle (ANKLE_Y)
     const boots = new THREE.Matrix4().makeTranslation(0, -0.2, 0).elements
     for (const [i, value] of seenFrom(part('Shins'), part('Boots')).entries()) expect(value).toBeCloseTo(boots[i] ?? Number.NaN, 5)
+
+    runtime.sim.skier.crashT = 0
+    drawn.play(1)
+    expectSkisOnSnow()
   })
 })
