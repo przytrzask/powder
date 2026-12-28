@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 
-import { COURSE } from '../game/config'
 import { RAMP_RUN_IN, type Gate, type Ramp } from '../game/course'
 import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
+import { FinishLine } from './FinishLine'
 
 const RAINBOW = ['#e63946', '#f4a261', '#f6d743', '#6ac46a', '#3a86ff', '#8e5bd6']
 
@@ -147,41 +147,6 @@ function Chairlift() {
             <meshStandardMaterial color="#d62839" roughness={0.5} />
           </mesh>
         </group>
-      ))}
-    </group>
-  )
-}
-
-function FinishLine() {
-  const z = course.length
-  const w = COURSE.corridor * 2 + 6
-  const texture = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 128
-    canvas.height = 4
-    const ctx = canvas.getContext('2d')!
-    for (let x = 0; x < 128; x++)
-      for (let y = 0; y < 4; y++) {
-        ctx.fillStyle = (x + y) % 2 ? '#1d1f24' : '#ffffff'
-        ctx.fillRect(x, y, 1, 1)
-      }
-    const t = new THREE.CanvasTexture(canvas)
-    t.magFilter = THREE.NearestFilter
-    return t
-  }, [])
-
-  return (
-    <group position={[0, 0, z]}>
-      {/* overhead banner, reads as a checkered strip from the top-down camera */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 5, 0]} castShadow>
-        <planeGeometry args={[w, 3]} />
-        <meshStandardMaterial map={texture} side={THREE.DoubleSide} />
-      </mesh>
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * (w / 2), 2.5, 0]} castShadow>
-          <boxGeometry args={[0.6, 5, 0.6]} />
-          <meshStandardMaterial color="#d62839" />
-        </mesh>
       ))}
     </group>
   )

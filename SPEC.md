@@ -17,6 +17,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - White/blue-shadowed snow with mogul bumps, low sun → long soft shadows
 - Low-poly pines, snowy boulders, slalom gate flags, rainbow-striped jump ramps, decorative chairlift
 - Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
+- Finish: a checkered strip on the snow where the clock stops, under an upright checkered banner with a red FINISH sign facing uphill. Fog doesn't fade the banner, so the chase camera sees it from well over 100 m
 - Carved ski tracks left behind the skier
 - Skier motion: freeride carry (hands forward, poles trailing low), banks into turns with knee angulation and the shoulders kept down the fall line, inside pole plant at the start of each turn; flips pull into a tuck and open up to land; each grab is its own pose with the hand on the ski
 - HUD: dark glass card top-right — YOUR RUN timer, distance (m), speed (km/h), style (pts)
