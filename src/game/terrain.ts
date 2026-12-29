@@ -32,7 +32,7 @@ function naturalHeight(x: number, z: number) {
 // Flat snow around a kicker's footprint. More than a cell of the drawn snow mesh (~1.5 m), so that every
 // triangle touching the kicker is flat.
 const PAD_MARGIN = 2
-// From there the pad eases back into the bumps, over long enough that it is no steeper than the moguls.
+// From there the pad eases back into the bumps, over long enough that it is about as steep as the moguls at worst.
 const PAD_BLEND = 7
 
 /**
