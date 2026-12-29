@@ -5,17 +5,12 @@ import { RAMP_RUN_IN, type Gate, type Ramp } from '../game/course'
 import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
 import { FinishLine } from './FinishLine'
+import { rampGeometry } from './ramp'
 
 const RAINBOW = ['#e63946', '#f4a261', '#f6d743', '#6ac46a', '#3a86ff', '#8e5bd6']
 
 function RampMesh({ ramp }: { ramp: Ramp }) {
-  const geometry = useMemo(() => {
-    const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(ramp.l, 0), new THREE.Vector2(ramp.l, ramp.h)])
-    const g = new THREE.ExtrudeGeometry(shape, { depth: ramp.w, bevelEnabled: false })
-    g.rotateY(-Math.PI / 2)
-    g.translate(ramp.w / 2, 0, -ramp.l / 2)
-    return g
-  }, [ramp])
+  const geometry = useMemo(() => rampGeometry(ramp), [ramp])
   const stripe = ramp.h / RAINBOW.length
 
   return (
