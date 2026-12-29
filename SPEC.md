@@ -14,7 +14,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - Camera modes (C / title & pause screens, remembered in localStorage):
   - Classic: near top-down with slight tilt, narrow FOV; skier in upper third of screen, downhill = screen bottom
   - Chase: third person behind the skier, follows the heading (not spins/flips), fog hides the map edge; ←/→ stay screen-relative
-- White/blue-shadowed snow with mogul bumps, low sun → long soft shadows. Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skis stay on its deck
+- White/blue-shadowed snow with mogul bumps, low sun → long soft shadows. Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
 - Low-poly pines, snowy boulders, slalom gate flags, rainbow-striped jump ramps, decorative chairlift
 - Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
 - Finish: a checkered strip on the snow where the clock stops, under an upright checkered banner with a red FINISH sign facing uphill. Fog doesn't fade the banner, so the chase camera sees it from well over 100 m

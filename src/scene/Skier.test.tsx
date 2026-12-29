@@ -163,7 +163,7 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
   beforeEach(() => {
     runtime.sim = createSim(course)
-    Object.assign(runtime.pose, { heading: 0, yaw: 0, flip: 0 })
+    Object.assign(runtime.pose, createPose())
     drawn.play(1)
   })
 
@@ -227,7 +227,6 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
         }
       }
     }
-    Object.assign(runtime.pose, createPose())
   })
 
   /** Turns at full rate for half a second; +1 towards +x. */
