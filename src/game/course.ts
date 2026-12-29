@@ -34,6 +34,11 @@ const LIFT_SPACING = 60
 // length of the flagged approach in front of each kicker
 export const RAMP_RUN_IN = 15
 
+// Heights at scale 1, matching the drawn models (src/scene): an obstacle blocks you up to what you see.
+const TREE_HEIGHT = 5
+const ROCK_HEIGHT = 0.57
+const heightOf = (kind: 'tree' | 'rock', scale: number) => (kind === 'tree' ? TREE_HEIGHT : ROCK_HEIGHT) * scale
+
 export function generateCourse(seed = COURSE.seed): Course {
   const rand = mulberry32(seed)
   const range = (a: number, b: number) => a + rand() * (b - a)
@@ -74,7 +79,7 @@ export function generateCourse(seed = COURSE.seed): Course {
     const scale = kind === 'tree' ? range(0.8, 1.35) : range(0.6, 1.5)
     const r = kind === 'tree' ? 0.7 * scale : 1.1 * scale
     if (!keepLiftClear(x) || !clearOf(x, z, r + 2.5)) continue
-    obstacles.push({ kind, x, z, r, h: kind === 'tree' ? 5 * scale : 1.2 * scale, scale, rot: rand() * Math.PI * 2 })
+    obstacles.push({ kind, x, z, r, h: heightOf(kind, scale), scale, rot: rand() * Math.PI * 2 })
   }
 
   // Tree clusters: small groves that give the slope some shape.
@@ -89,7 +94,7 @@ export function generateCourse(seed = COURSE.seed): Course {
       const scale = range(0.8, 1.4)
       const r = kind === 'tree' ? 0.7 * scale : 1.1 * scale
       if (!keepLiftClear(x) || !clearOf(x, z, r + 1)) continue
-      obstacles.push({ kind, x, z, r, h: kind === 'tree' ? 5 * scale : 1.2 * scale, scale, rot: rand() * Math.PI * 2 })
+      obstacles.push({ kind, x, z, r, h: heightOf(kind, scale), scale, rot: rand() * Math.PI * 2 })
     }
   }
 
@@ -100,7 +105,7 @@ export function generateCourse(seed = COURSE.seed): Course {
         const x = side * range(corridor + 1, width / 2 + 25)
         const scale = range(0.9, 1.6)
         const kind = rand() < 0.85 ? 'tree' : 'rock'
-        obstacles.push({ kind, x, z: z + range(-0.8, 0.8), r: 0.7 * scale, h: 5 * scale, scale, rot: rand() * Math.PI * 2 })
+        obstacles.push({ kind, x, z: z + range(-0.8, 0.8), r: 0.7 * scale, h: heightOf(kind, scale), scale, rot: rand() * Math.PI * 2 })
       }
     }
   }
