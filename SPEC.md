@@ -6,7 +6,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - Vite + React + TypeScript
 - three.js via React Three Fiber (+ drei), zustand for UI state
-- All art is procedural low-poly geometry built in code, except the skiers: low-poly models built by Blender scripts (`art/skier*.py` → `public/models/*.glb`, shared rig in `art/lowpoly.py`), one mesh per animated part, flat vertex colours
+- All art is procedural low-poly geometry built in code, except the skiers: low-poly models built by Blender scripts (`art/skier*.py` → `public/models/*.glb`, shared rig in `art/lowpoly.py`), one mesh per animated part (pelvis, torso, head, and left/right thigh, shin, boot, upper arm, forearm, ski, pole), flat vertex colours; poses place the pelvis, feet, hands and head, and `src/scene/skierRig.ts` works out the knees and elbows
 - Audio: short samples synthesized at startup with Web Audio (swappable for real .wav files later)
 
 ## Look
@@ -19,7 +19,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
 - Finish: a checkered strip on the snow where the clock stops, under an upright checkered banner with a red FINISH sign facing uphill. Fog doesn't fade the banner, so the chase camera sees it from well over 100 m
 - Carved ski tracks left behind the skier
-- Skier motion: freeride carry (hands forward, poles trailing low), banks into turns with knee angulation and the shoulders kept down the fall line, inside pole plant at the start of each turn; flips pull into a tuck and open up to land; each grab is its own pose with the hand on the ski
+- Skier motion: freeride carry (knees soft, elbows bent, hands forward, poles trailing low); carves with the outside leg long, the inside knee bent, both skis edged on the snow and the shoulders kept down the fall line, inside pole plant at the start of each turn; the head looks into turns and spins ahead of the shoulders; flips pull into a tuck and open up to land; each grab is its own pose, folding down to the skis with a bent elbow and the hand on the ski
 - HUD: dark glass card top-right — YOUR RUN timer, distance (m), speed (km/h), style (pts)
 
 ## Controls (desktop keyboard only)

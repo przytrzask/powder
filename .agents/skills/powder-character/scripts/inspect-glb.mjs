@@ -13,7 +13,8 @@ const buf = readFileSync(file)
 if (buf.toString('ascii', 0, 4) !== 'glTF') throw new Error(`${file} is not a binary glTF`)
 const json = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)))
 
-const REQUIRED = ['Boots', 'Shins', 'Thighs', 'Torso', 'ArmL', 'ArmR', 'SkiL', 'SkiR', 'PoleL', 'PoleR']
+const pair = (part) => [`${part}L`, `${part}R`]
+const REQUIRED = ['Pelvis', 'Torso', 'Head', ...['Thigh', 'Shin', 'Boot', 'UpperArm', 'Forearm', 'Ski', 'Pole'].flatMap(pair)]
 const problems = []
 let total = 0
 
@@ -34,8 +35,8 @@ for (const name of REQUIRED) {
     tris += json.accessors[prim.indices ?? prim.attributes.POSITION].count / 3
   }
   if (mesh.primitives.length > 1) problems.push(`${name} has ${mesh.primitives.length} primitives; the game expects one material`)
-  total += tris // L and R share a mesh but are each drawn
-  console.log(`${name.padEnd(6)} mesh ${mesh.name.padEnd(5)} ${tris} tris`)
+  total += tris // L and R may share a mesh but are each drawn
+  console.log(`${name.padEnd(9)} mesh ${mesh.name.padEnd(9)} ${tris} tris`)
 }
 
 console.log(`${total} tris for the whole skier`)

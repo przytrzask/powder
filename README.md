@@ -32,7 +32,7 @@ Clean tricks build a combo that banks after a couple of seconds of clean riding 
 
 ## Skier models
 
-Skiers are built in Blender by scripts, one per character — one mesh per animated part (boots, shins, thighs, torso, arm, ski, pole), each with its origin at the joint the game moves it around, flat colours as vertex colours. The leg is jointed at the ankle, knee and hip, so a crouch pushes the knees forward and drops the hips over the feet instead of squashing the body. Shared building blocks, joints and export are in `art/lowpoly.py`, so every character fits the same rig:
+Skiers are built in Blender by scripts, one per character — one mesh per animated part (pelvis, torso, head, and a left and right thigh, shin, boot, upper arm, forearm, ski and pole), each with its origin at the joint the game moves it around, flat colours as vertex colours. The game places the hips, feet, hands and head, and works out each knee and elbow (`src/scene/skierRig.ts`), so one leg can bend while the other stretches and a hand can hold a ski. Shared building blocks, joints and export are in `art/lowpoly.py`, so every character fits the same rig:
 
 | Character                                              | Script                 | Model                             |
 | ------------------------------------------------------ | ---------------------- | --------------------------------- |

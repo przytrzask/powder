@@ -11,18 +11,24 @@ p = Part()
 p.box(center, size, color, top=(1, 1), rot=(0, 0, 0))   # top = x/z scale of the upper face (taper)
 p.cyl(center, radius, height, color, segments=6, radius_top=None, scale=(1, 1, 1), rot=(0, 0, 0))  # upright along y
 p.sphere(center, radius, color, segments=8, rings=6, scale=(1, 1, 1), cut=(point, normal))  # cut drops geometry behind the plane
-return p.mesh('Boots')                                     # boots only, stay on the skis
-return p.mesh('Shins', shift=(0, -ANKLE_Y, 0))              # pants cuff + lower leg, pivots at the ankle
-return p.mesh('Thighs', shift=(0, -KNEE_Y, 0))              # upper leg + lowpoly.knee() caps + seat, pivots at the knee
-return p.mesh('Torso', shift=(0, -HIP_Y, 0))                # jacket/head, pivots at the hip
 
-lowpoly.arm(sleeve, cuff, glove, glove_accent=None)
+# one leg at a time: s is the side, -1 or 1, and x = LEG_X * s
+return p.mesh('Boot', shift=(-x, -ANKLE_Y, 0))              # build_boot(s): stays on its ski, pivots at the ankle
+return p.mesh('Shin', shift=(-x, -KNEE_Y, 0))               # build_shin(s): lower leg + pants cuff, pivots at the knee
+return p.mesh('Thigh', shift=(-x, -HIP_Y, 0))               # build_thigh(s): upper leg + lowpoly.leg_joints(), pivots at the hip
+return p.mesh('Pelvis', shift=(0, -HIP_Y, 0))               # seat of the pants
+return p.mesh('Torso', shift=(0, -WAIST_Y, 0))              # jacket, hood, backpack; pivots at the waist
+return p.mesh('Head', shift=(0, -NECK_Y, 0))                # face, neck and headgear; pivots at the neck
+
+lowpoly.upper_arm(sleeve)
+lowpoly.forearm(sleeve, cuff, glove, glove_accent=None)
 lowpoly.pole(shaft, grip, basket, tip)
 lowpoly.ski(base, side, top_edge, top_center, binding, heel_accent=None)
-lowpoly.build_character('skier-<name>', boots=build_boots, shins=build_shins, thighs=build_thighs, torso=build_torso, arm=lambda: ..., pole=lambda: ..., ski=lambda: ...)
+lowpoly.build_character('skier-<name>', boot=build_boot, shin=build_shin, thigh=build_thigh, pelvis=build_pelvis, torso=build_torso,
+                        head=build_head, upper_arm=lambda: ..., forearm=lambda: ..., pole=lambda: ..., ski=lambda: ...)
 ```
 
-Write all four in absolute game coordinates (feet at the origin); `shift` re-origins each part at its joint, so the table below still applies. Joints: `ANKLE_Y = 0.2` (hidden in the boot by the pants cuff), `KNEE_Y = 0.47`, `HIP_Y = 0.8`. Split the pants leg at the knee (shin box 0.37–0.49, thigh box 0.47–0.82) and call `lowpoly.knee(p, x, PANTS)` in `build_thighs()` so the fold never opens a gap. Keep everything on the boot below the cuff in `build_boots()`.
+Write all of these in absolute game coordinates (feet at the origin); `shift` re-origins each part at its joint, so the table below still applies. Joints: `ANKLE_Y = 0.2` (hidden in the boot by the pants cuff), `KNEE_Y = 0.47`, `HIP_Y = 0.76`, `WAIST_Y = 0.8`, `NECK_Y = 1.44`. Split the pants leg at the knee (shin box 0.37–0.49, thigh box 0.47–0.78) and call `lowpoly.leg_joints(p, x, PANTS)` in `build_thigh()`: its round knee and hip keep the leg closed when it folds. Keep everything on the boot below the cuff in `build_boot()`. The head turns on its own: anything on it (helmet, goggles, beard, neck tube) goes in `build_head()`, the collar and hood in `build_torso()`.
 
 Colours are `'#rrggbb'` strings; one colour per primitive.
 
@@ -43,7 +49,7 @@ Colours are `'#rrggbb'` strings; one colour per primitive.
 
 Details on the jacket (zips, strips, pockets) are thin boxes 0.01 deep at z = ±0.152–0.165, so they sit just proud of the surface.
 
-Arm (origin at the shoulder, hangs down −y): shoulder to −0.03, sleeve to −0.45, cuff −0.44, glove −0.46 … −0.58. The shoulder joint is at (±0.33, 1.28, 0) on the body.
+Upper arm (origin at the shoulder, hangs down −y): shoulder to −0.08, sleeve to the elbow at −0.28, with a round elbow there. Forearm (origin at the elbow): sleeve to −0.26, cuff −0.25, glove −0.28 … −0.39 around the grip at −0.32. The shoulder joint is at (±0.33, 1.28, 0) on the body.
 
 ## Common problems (check the previews)
 
@@ -59,6 +65,6 @@ Arm (origin at the shoulder, hangs down −y): shoulder to −0.03, sleeve to �
 
 ## Files a build writes
 
-- `public/models/skier-<name>.glb`: loaded by the game (parts `Boots`, `Shins`, `Thighs`, `Torso`, `ArmL/R`, `SkiL/R`, `PoleL/R`, vertex colours)
+- `public/models/skier-<name>.glb`: loaded by the game (parts `Pelvis`, `Torso`, `Head` and `Thigh`, `Shin`, `Boot`, `UpperArm`, `Forearm`, `Ski`, `Pole` with `L`/`R`, vertex colours)
 - `art/skier-<name>.blend`: for hand edits (re-running the script overwrites them)
 - `art/preview-skier-<name>-{front,back}.png`: ignored by git
