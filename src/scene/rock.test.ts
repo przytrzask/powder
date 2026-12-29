@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+
+import { COURSE, LOOP } from '../game/config'
+import { generateCourse, type Obstacle } from '../game/course'
+import { unpackInput } from '../game/replay'
+import { createSim, stepSim } from '../game/sim'
+import { terrainHeight } from '../game/terrain'
+import { rockGeometry, rockScale } from './rock'
+
+const course = generateCourse(COURSE.seed)
+const rocks = course.obstacles.filter((o) => o.kind === 'rock')
+const onEdge = (o: Obstacle) => Math.abs(o.x) > COURSE.corridor
+/** Close enough to the corridor to be hit before the forest stops you. */
+const reachable = rocks.filter((o) => Math.abs(o.x) < COURSE.corridor + 3)
+const idle = unpackInput(0)
+
+const geometry = rockGeometry()
+geometry.computeBoundingBox()
+const geometryTop = geometry.boundingBox?.max.y ?? Number.NaN
+/** Top of the drawn rock above the snow it stands on. */
+const drawnHeight = (o: Obstacle) => geometryTop * rockScale(o).y
+
+/** One sim step with the skis `above` the top of the drawn rock, `dx`/`dz` from its centre. */
+function crashesAt(o: Obstacle, above: number, dx: number, dz: number) {
+  const sim = createSim({ ...course, obstacles: [o], ramps: [], gates: [], length: Number.POSITIVE_INFINITY })
+  const x = o.x + dx
+  const z = o.z + dz
+  const y = terrainHeight(o.x, o.z) + drawnHeight(o) + above - terrainHeight(x, z)
+  Object.assign(sim.skier, { x, z, y, speed: 0, vy: 0, airborne: true })
+  return stepSim(sim, idle, LOOP.dt).some((e) => e.type === 'crash' && e.reason === 'Hit a rock')
+}
+
+describe('rocks', () => {
+  it('block as high as they are drawn, on the course and along the forest edge', () => {
+    expect(rocks.filter(onEdge).length).toBeGreaterThan(0)
+    expect(rocks.filter((o) => !onEdge(o)).length).toBeGreaterThan(0)
+    for (const o of rocks) expect(Math.abs(o.h - drawnHeight(o)), `rock at x ${o.x}, z ${o.z}`).toBeLessThan(0.05)
+  })
+
+  it('let you pass when the skis are above the drawn rock, and crash you below its top, bumps included', () => {
+    expect(reachable.some(onEdge)).toBe(true)
+    for (const o of reachable) {
+      for (const [dx, dz] of [
+        [0, 0],
+        [o.r, 0],
+        [-o.r, 0],
+        [0, o.r],
+        [0, -o.r],
+      ] as const) {
+        const where = `rock at x ${o.x}, z ${o.z}, skier ${dx}, ${dz} off its centre`
+        expect(crashesAt(o, 0.05, dx, dz), where).toBe(false)
+        // (skis that would be under the snow here are on the ground instead, not at this height)
+        const underSnow = terrainHeight(o.x, o.z) + drawnHeight(o) - 0.1 <= terrainHeight(o.x + dx, o.z + dz)
+        if (!underSnow) expect(crashesAt(o, -0.1, dx, dz), where).toBe(true)
+      }
+    }
+  })
+
+  /** Rides straight at a rock at 19 m/s (~70 km/h), tapping Space `tapAt` metres before it; null never jumps. */
+  function rideAt(o: Obstacle, tapAt: number | null) {
+    const sim = createSim({ ...course, obstacles: [o], ramps: [], gates: [], length: Number.POSITIVE_INFINITY })
+    Object.assign(sim.skier, { x: o.x, z: o.z - 20, speed: 19 })
+    let tapped = false
+    for (let i = 0; i < 240 && sim.skier.z < o.z + 5; i++) {
+      const jump: boolean = tapAt !== null && !tapped && sim.skier.z >= o.z - tapAt
+      tapped ||= jump
+      if (stepSim(sim, { ...idle, jump }, LOOP.dt).some((e) => e.type === 'crash')) return 'crash'
+    }
+    return sim.skier.z >= o.z + 5 ? 'clear' : 'stuck'
+  }
+
+  it('can be hopped with a tap of Space, but not skied through', () => {
+    const rock = rocks.find((o) => Math.abs(o.x - 17.8) < 0.1 && Math.abs(o.z - 234) < 0.5)
+    if (!rock) throw new Error('the rock at x 17.8, 234 m has moved')
+    expect(rideAt(rock, 14)).toBe('clear')
+    for (const o of reachable) expect(rideAt(o, null)).toBe('crash')
+  })
+})

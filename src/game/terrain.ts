@@ -1,7 +1,9 @@
 import { course, type Ramp } from './course'
 
 // Visual snow surface: gentle rolls plus mogul fields, groomed flat under the kickers. Physics treats
-// the slope as flat; everything that sits on the snow adds this height so nothing floats or sinks.
+// the slope as flat, and everything that sits on the snow adds this height so nothing floats or sinks.
+// The one exception is clearing an obstacle, which compares heights with the bumps included, so it goes
+// by what you see.
 
 const hash = (x: number, z: number) => {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43_758.5453
