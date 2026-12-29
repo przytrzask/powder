@@ -4,7 +4,7 @@ import { COURSE, LOOP } from '../game/config'
 import { generateCourse, type Obstacle } from '../game/course'
 import { unpackInput } from '../game/replay'
 import { createSim, stepSim } from '../game/sim'
-import { terrainHeight } from '../game/terrain'
+import { createTerrain, terrainHeight } from '../game/terrain'
 import { rockGeometry, rockScale } from './rock'
 
 const course = generateCourse(COURSE.seed)
@@ -20,12 +20,12 @@ const geometryTop = geometry.boundingBox?.max.y ?? Number.NaN
 /** Top of the drawn rock above the snow it stands on. */
 const drawnHeight = (o: Obstacle) => geometryTop * rockScale(o).y
 
-/** One sim step with the skis `above` the top of the drawn rock, `dx`/`dz` from its centre. */
-function crashesAt(o: Obstacle, above: number, dx: number, dz: number) {
-  const sim = createSim({ ...course, obstacles: [o], ramps: [], gates: [], length: Number.POSITIVE_INFINITY })
+/** One sim step with the skis `above` the top of the drawn rock, `dx`/`dz` from its centre, in the snow of the course with these kickers. */
+function crashesAt(o: Obstacle, above: number, dx: number, dz: number, ramps = course.ramps, snow = terrainHeight) {
+  const sim = createSim({ ...course, obstacles: [o], ramps, gates: [], length: Number.POSITIVE_INFINITY })
   const x = o.x + dx
   const z = o.z + dz
-  const y = terrainHeight(o.x, o.z) + drawnHeight(o) + above - terrainHeight(x, z)
+  const y = snow(o.x, o.z) + drawnHeight(o) + above - snow(x, z)
   Object.assign(sim.skier, { x, z, y, speed: 0, vy: 0, airborne: true })
   return stepSim(sim, idle, LOOP.dt).some((e) => e.type === 'crash' && e.reason === 'Hit a rock')
 }
@@ -52,6 +52,20 @@ describe('rocks', () => {
         // (skis that would be under the snow here are on the ground instead, not at this height)
         const underSnow = terrainHeight(o.x, o.z) + drawnHeight(o) - 0.1 <= terrainHeight(o.x + dx, o.z + dz)
         if (!underSnow) expect(crashesAt(o, -0.1, dx, dz), where).toBe(true)
+      }
+    }
+  })
+
+  it('go by the snow around the kickers of their own course, not of the one being played', () => {
+    for (const seed of [2, 3, 4, 5]) {
+      const { ramps } = generateCourse(seed)
+      const snow = createTerrain(ramps)
+      for (const ramp of ramps) {
+        // beside the kicker, where its level pad blends into the bumps
+        const rock: Obstacle = { kind: 'rock', x: ramp.x + ramp.w / 2 + 5, z: ramp.z, r: 1.1, h: 0.57, scale: 1, rot: 0 }
+        const where = `rock beside the kicker at ${ramp.z} m of course ${seed}`
+        expect(crashesAt(rock, 0.05, -rock.r, 0, ramps, snow), where).toBe(false)
+        expect(crashesAt(rock, -0.1, -rock.r, 0, ramps, snow), where).toBe(true)
       }
     }
   })
