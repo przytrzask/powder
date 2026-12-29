@@ -6,7 +6,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - Vite + React + TypeScript
 - three.js via React Three Fiber (+ drei), zustand for UI state
-- All art is procedural low-poly geometry built in code, except the skiers: low-poly models built by Blender scripts (`art/skier*.py` → `public/models/*.glb`, shared rig in `art/lowpoly.py`), one mesh per animated part (pelvis, torso, head, and left/right thigh, shin, boot, upper arm, forearm, ski, pole), flat vertex colours; poses place the pelvis, feet, hands and head, and `src/scene/skierRig.ts` works out the knees and elbows
+- All art is procedural low-poly geometry built in code, except the skiers: low-poly models built by Blender scripts (`art/skier*.py` → `public/models/*.glb`, shared rig in `art/lowpoly.py`), one mesh per animated part (pelvis, torso, head, and left/right thigh, shin, boot, upper arm, forearm, ski, pole), flat vertex colours, at most 10,000 triangles per skier (left and right parts counted separately; checked by `src/scene/skierModels.test.ts`); poses place the pelvis, feet, hands and head, and `src/scene/skierRig.ts` works out the knees and elbows
 - Audio: short samples synthesized at startup with Web Audio (swappable for real .wav files later)
 
 ## Look
