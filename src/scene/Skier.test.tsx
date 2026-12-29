@@ -52,8 +52,12 @@ async function drawSkier() {
         root.unmount()
       })
     },
-    play: (seconds: number) => {
-      for (const end = time + seconds; time < end; time += 1 / 60) advance(time)
+    /** `eachFrame` runs before every frame, for motion the sim would make */
+    play: (seconds: number, eachFrame?: (dt: number) => void) => {
+      for (const end = time + seconds; time < end; time += 1 / 60) {
+        eachFrame?.(1 / 60)
+        advance(time)
+      }
       scene.updateMatrixWorld(true)
     },
     /** by the names Skier.tsx gives them, left (-x) before right */
@@ -67,8 +71,18 @@ function points(mesh: Mesh) {
   return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld))
 }
 
-/** Where one part sits as seen from another. */
-const seenFrom = (from: Mesh, mesh: Mesh) => from.matrixWorld.clone().invert().multiply(mesh.matrixWorld).elements
+/** Where a part's joint is: every limb's mesh has its origin there. */
+const joint = (mesh: Mesh) => new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld)
+
+/** Degrees between two limb parts at the joint they share; 180 is straight. */
+const bendAt = (from: Vector3, middle: Vector3, to: Vector3) =>
+  THREE.MathUtils.radToDeg(from.clone().sub(middle).angleTo(to.clone().sub(middle)))
+
+/** Which way a part faces across the slope (+ towards +x), as an angle. */
+function facing(mesh: Mesh) {
+  const front = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld)
+  return Math.atan2(front.x, front.z)
+}
 
 const lowest = (mesh: Mesh) => Math.min(...points(mesh).map((p) => p.y))
 
@@ -81,16 +95,18 @@ function shown(mesh: Mesh) {
   return visible && mesh.visible
 }
 
+const CUFF_Y = -0.285
 /** Metres from the glove to the nearest point of the skis. */
-function gloveToSki(arm: Mesh, skis: Mesh[]) {
-  const pos = arm.geometry.getAttribute('position')
+function gloveToSki(forearm: Mesh, skis: Mesh[]) {
+  const pos = forearm.geometry.getAttribute('position')
   const glove = new THREE.Box3()
   for (let i = 0; i < pos.count; i++) {
     const p = new THREE.Vector3().fromBufferAttribute(pos, i)
-    if (p.y < -0.46) glove.expandByPoint(p) // below the cuff there is only the glove, in every model
+    if (p.y < CUFF_Y) glove.expandByPoint(p) // below the cuff there is only the glove, in every model
   }
-  const toArm = arm.matrixWorld.clone().invert()
-  const scale = arm.getWorldScale(new THREE.Vector3()).x
+  glove.max.y = CUFF_Y
+  const toArm = forearm.matrixWorld.clone().invert()
+  const scale = forearm.getWorldScale(new THREE.Vector3()).x
   let nearest = Infinity
   const check = (p: Vector3) => {
     nearest = Math.min(nearest, glove.distanceToPoint(p) * scale)
@@ -118,7 +134,7 @@ function gloveToSki(arm: Mesh, skis: Mesh[]) {
   return nearest
 }
 
-/** which hand each grab uses, by its place in `parts('Arm')` */
+/** which hand each grab uses, by its place in `parts('Forearm')` */
 const GRABS: [grab: GrabKind, hand: 0 | 1][] = [
   ['safety', 1],
   ['mute', 0],
@@ -146,8 +162,34 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
   beforeEach(() => {
     runtime.sim = createSim(course)
+    Object.assign(runtime.pose, { heading: 0, yaw: 0, flip: 0 })
     drawn.play(1)
   })
+
+  /** hip, knee and ankle, in the world */
+  const leg = (i: number) => [joint(part('Thigh', i)), joint(part('Shin', i)), joint(part('Boot', i))] as const
+  const kneeBend = (i: number) => bendAt(...leg(i))
+  const legLength = (i: number) => {
+    const [hip, , ankle] = leg(i)
+    return hip.distanceTo(ankle)
+  }
+  /** the grip: art/lowpoly.py puts it FOREARM below the elbow */
+  const elbowBend = (i: number) =>
+    bendAt(
+      joint(part('UpperArm', i)),
+      joint(part('Forearm', i)),
+      new THREE.Vector3(0, -0.32, 0).applyMatrix4(part('Forearm', i).matrixWorld),
+    )
+
+  function expectBootsOnLegsAndSkis() {
+    for (const i of [0, 1]) {
+      // the shin hangs from the knee, and its ankle end is where the boot turns
+      const ankle = new THREE.Vector3(0, -0.27, 0).applyMatrix4(part('Shin', i).matrixWorld)
+      expect(ankle.distanceTo(joint(part('Boot', i)))).toBeLessThan(0.001)
+      const ski = part('Boot', i).worldToLocal(joint(part('Ski', i)))
+      expect(ski.distanceTo(new THREE.Vector3(0, -0.16, 0.1))).toBeLessThan(0.001)
+    }
+  }
 
   function expectSkisOnSnow() {
     const snow = terrainHeight(runtime.pose.x, runtime.pose.z)
@@ -156,24 +198,125 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
       const base = lowest(part('Ski', i))
       expect(base - snow).toBeGreaterThanOrEqual(0)
       expect(base - snow).toBeLessThan(0.05)
-      expect(Math.abs(lowest(part('Boots')) - (base + SKI_THICKNESS))).toBeLessThan(0.01)
+      expect(Math.abs(lowest(part('Boot', i)) - (base + SKI_THICKNESS))).toBeLessThan(0.01)
     }
+    expectBootsOnLegsAndSkis()
   }
 
-  it('rides with the skis on the snow and the boots on the skis', () => {
+  it('rides with soft knees and elbows, the skis on the snow and the boots on the skis', () => {
     expectSkisOnSnow()
+    for (const i of [0, 1]) {
+      expect(kneeBend(i)).toBeLessThan(150)
+      expect(elbowBend(i)).toBeLessThan(130)
+    }
   })
 
-  it.each(GRABS)('keeps the boots on the skis and the glove on the ski in a %s grab', (grab, hand) => {
-    const riding = seenFrom(part('Ski'), part('Boots'))
+  /** Turns at full rate for half a second; +1 towards +x. */
+  function carve(direction: number, switchStance: boolean) {
+    runtime.sim.skier.speed = 14
+    drawn.play(0.5, (dt) => {
+      runtime.pose.heading += direction * PHYS.turnRate * dt
+      runtime.pose.yaw = runtime.pose.heading + (switchStance ? Math.PI : 0)
+    })
+  }
+
+  it.each([
+    ['one way', 1, false],
+    ['the other way', -1, false],
+    ['riding switch', 1, true],
+  ])('stretches the outside leg and bends the inside knee in a carve, %s', (_, direction, switchStance) => {
+    Object.assign(runtime.pose, { heading: 0, yaw: switchStance ? Math.PI : 0 })
+    drawn.play(0.5)
+    carve(direction, switchStance)
+    const inside = direction * (switchStance ? -1 : 1) > 0 ? 1 : 0
+    const outside = 1 - inside
+    expect(legLength(outside)).toBeGreaterThan(legLength(inside) * 1.15)
+    expect(kneeBend(outside)).toBeGreaterThan(150)
+    expect(kneeBend(inside)).toBeLessThan(120)
+    // both skis stay down, on their edges
+    const snow = terrainHeight(runtime.pose.x, runtime.pose.z)
+    for (const i of [0, 1]) {
+      expect(lowest(part('Ski', i)) - snow).toBeGreaterThan(-0.01)
+      expect(lowest(part('Ski', i)) - snow).toBeLessThan(0.05)
+    }
+    expectBootsOnLegsAndSkis()
+  })
+
+  it.each([1, -1])('looks into a turn ahead of the shoulders and skis (%i)', (direction) => {
+    drawn.play(0.5)
+    runtime.sim.skier.speed = 14
+    let first: string | undefined
+    for (let frame = 0; frame < 18; frame++) {
+      drawn.play(1 / 60, (dt) => {
+        runtime.pose.heading += direction * PHYS.turnRate * dt
+        runtime.pose.yaw = runtime.pose.heading
+      })
+      first ??= ['Ski', 'Torso', 'Head'].find((name) => facing(part(name)) * direction > 0.15)
+    }
+    expect(first).toBe('Head')
+    expect((facing(part('Head')) - facing(part('Torso'))) * direction).toBeGreaterThan(0.3)
+  })
+
+  it.each([1, -1])('leads a spin with the head, then the shoulders (%i)', (direction) => {
+    Object.assign(runtime.sim.skier, { airborne: true })
+    drawn.play(0.3)
+    drawn.play(0.25, (dt) => {
+      runtime.pose.yaw += direction * PHYS.spinRate * dt
+    })
+    const ahead = (name: string) =>
+      THREE.MathUtils.euclideanModulo((facing(part(name)) - runtime.pose.yaw) * direction + Math.PI, Math.PI * 2) - Math.PI
+    expect(ahead('Torso')).toBeGreaterThan(0.2)
+    expect(ahead('Head')).toBeGreaterThan(ahead('Torso') + 0.3)
+  })
+
+  it.each(GRABS)('reaches down to the ski with a bent elbow in a %s grab', (grab, hand) => {
+    const ridingAnkles = [0, 1].map((i) => joint(part('Boot', i)).y)
     Object.assign(runtime.sim.skier, { airborne: true, grabbing: grab })
     drawn.play(1)
-    for (const [i, value] of seenFrom(part('Ski'), part('Boots')).entries()) expect(value).toBeCloseTo(riding[i] ?? Number.NaN, 5)
-    expect(gloveToSki(part('Arm', hand), drawn.parts('Ski'))).toBeLessThan(0.02)
+    expect(gloveToSki(part('Forearm', hand), drawn.parts('Ski'))).toBeLessThan(0.02)
+    expect(elbowBend(hand)).toBeGreaterThan(100)
+    expect(elbowBend(hand)).toBeLessThan(160)
+    // the skier comes down to the skis: they are not lifted to the hand
+    for (const [i, riding] of ridingAnkles.entries()) expect(joint(part('Boot', i)).y - riding).toBeLessThan(0.08)
+    expectBootsOnLegsAndSkis()
+    // what shows of the boots, below the pants cuff, stays clear of the thighs
+    for (const i of [0, 1]) {
+      const thigh = part('Thigh', i)
+      const thighBox = new THREE.Box3().setFromPoints(points(thigh).map((p) => thigh.worldToLocal(p)))
+      thighBox.min.x = Math.max(thighBox.min.x, -0.105) // without the cargo pocket
+      thighBox.max.x = Math.min(thighBox.max.x, 0.105)
+      const toThigh = thigh.matrixWorld.clone().invert().multiply(part('Boot', i).matrixWorld)
+      const pos = part('Boot', i).geometry.getAttribute('position')
+      for (let v = 0; v < pos.count; v++) {
+        const p = new THREE.Vector3().fromBufferAttribute(pos, v)
+        if (p.y < 0.09) expect(thighBox.containsPoint(p.applyMatrix4(toThigh))).toBe(false)
+      }
+    }
 
     Object.assign(runtime.sim.skier, { airborne: false, grabbing: null })
     drawn.play(1)
     expectSkisOnSnow()
+  })
+
+  it('keeps the boots on the legs and skis on every frame between grabs, spins, landings and jumps', () => {
+    const { skier } = runtime.sim
+    const steps = [
+      { airborne: true, grabbing: 'safety' },
+      { grabbing: 'tail' },
+      { grabbing: 'mute' },
+      { airborne: false, grabbing: null, landing: 1 },
+      { pop: 1 },
+      { pop: 0, airborne: true, takeoff: 1 },
+    ] as const
+    for (const { ...step } of steps) {
+      if ('landing' in step) runtime.landing = step.landing
+      if ('takeoff' in step) runtime.takeoff = step.takeoff
+      Object.assign(skier, step)
+      for (let frame = 0; frame < 15; frame++) {
+        drawn.play(1 / 60)
+        expectBootsOnLegsAndSkis()
+      }
+    }
   })
 
   it('loses the skis but not the boots when a grab ends in a crash, and gets back up on them', () => {
@@ -182,10 +325,8 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     Object.assign(runtime.sim.skier, { airborne: false, grabbing: null, crashT: PHYS.crashDuration / 2 })
     drawn.play(0.1)
     expect(drawn.parts('Ski').some(shown)).toBe(false)
-    expect(shown(part('Boots'))).toBe(true)
-    // the legs are straight in a crash: the boots' origin is right below the ankle (ANKLE_Y)
-    const boots = new THREE.Matrix4().makeTranslation(0, -0.2, 0).elements
-    for (const [i, value] of seenFrom(part('Shins'), part('Boots')).entries()) expect(value).toBeCloseTo(boots[i] ?? Number.NaN, 5)
+    expect(drawn.parts('Boot').every(shown)).toBe(true)
+    expectBootsOnLegsAndSkis()
 
     runtime.sim.skier.crashT = 0
     drawn.play(1)

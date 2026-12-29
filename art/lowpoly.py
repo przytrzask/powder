@@ -6,15 +6,18 @@ attribute), so the game renders a whole skier with a single material.
 Coordinates are the game's: metres before the in-game SCALE, y up, +z forward (downhill), feet
 at the origin. The game animates the parts separately, so each one is its own object with its
 origin at the joint it moves around. Every character uses the same parts and joints, so any
-model can be dropped in for another:
-  Boots  - boots; origin at the feet, stays flat on the skis
-  Shins  - pants cuff + lower leg; origin at the ankle (tips forward to push the knees out)
-  Thighs - upper leg, knee caps, seat; origin at the knee (folds back to drop the hips)
-  Torso  - jacket, backpack, head; origin at the hip (leans forward to stay over the feet)
-  Each hangs off the one before it: Boots > Shins > Thighs > Torso > Arms.
-  Arm   - origin at the shoulder, hangs down -y          (ArmL / ArmR share the mesh)
-  Ski   - centred, runs along z                          (SkiL / SkiR share the mesh)
-  Pole  - centred, runs along y, grip at +y              (PoleL / PoleR share the mesh)
+model can be dropped in for another (L is the -x side, R the +x side):
+  Pelvis          - seat of the pants; origin between the hip joints
+  ThighL/R        - upper leg and knee cap; origin at the hip, hangs down -y to the knee
+  ShinL/R         - lower leg and pants cuff; origin at the knee, hangs down -y to the ankle
+  BootL/R         - origin at the ankle, stays flat on its ski
+  Torso           - jacket, backpack, hood; origin at the waist
+  Head            - face and headgear; origin at the neck
+  UpperArmL/R     - sleeve and elbow; origin at the shoulder, hangs down -y to the elbow
+  ForearmL/R      - sleeve, cuff and glove; origin at the elbow, hangs down -y to the grip
+  SkiL/R          - centred, runs along z
+  PoleL/R         - centred, runs along y, grip at +y
+Arms, skis and poles are symmetrical, so left and right share a mesh.
 """
 
 import math
@@ -27,13 +30,18 @@ from mathutils import Euler, Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, '..', 'public', 'models')
 
-# Joints, matching src/scene/Skier.tsx.
+# Joints, matching src/scene/skierRig.ts.
 SHOULDER = (0.33, 1.28, 0)
+UPPER_ARM = 0.28  # shoulder to elbow
+FOREARM = 0.32  # elbow to grip
+LEG_X = 0.16  # hip, knee and ankle all sit this far out
 ANKLE_Y = 0.2  # inside the boot shaft, hidden by the pants cuff
 KNEE_Y = 0.47
-HIP_Y = 0.8  # waist: top of the seat, origin of Torso
+HIP_Y = 0.76
+WAIST_Y = 0.8  # origin of Torso, inside the top of the pelvis
+NECK_Y = 1.44
 SKI_AT = (0.16, 0.04, 0.1)
-POLE_IN_HAND = ((0, -0.945, -0.339), 0.6)  # position in the arm, x rotation
+POLE_HALF = 0.53  # grip to the pole's centre (its mesh origin)
 ARM_REST = 0.3
 
 # game (y up, +z forward) -> Blender (z up, -y forward); the glTF exporter maps it back
@@ -165,8 +173,7 @@ class Part:
 
     def mesh(self, name, shift=(0, 0, 0)):
         """`shift` re-origins the part after authoring it in absolute game coordinates, e.g. Torso
-        is written in the same y values as the old single Body mesh but needs its origin at the
-        hip, not the feet."""
+        is written in the whole skier's y values but needs its origin at the waist, not the feet."""
         if shift != (0, 0, 0):
             bmesh.ops.translate(self.bm, vec=Vector(shift), verts=self.bm.verts)
         bmesh.ops.transform(self.bm, matrix=GAME_TO_BLENDER, verts=self.bm.verts)
@@ -183,15 +190,22 @@ class Part:
 # Parts every character shares in shape; only the colours change.
 
 
-def arm(sleeve, cuff, glove, glove_accent=None):
+def upper_arm(sleeve):
     p = Part()
     p.box((0, -0.01, 0), (0.18, 0.14, 0.18), sleeve)  # shoulder
-    p.box((0, -0.24, 0), (0.14, 0.42, 0.14), sleeve, top=(1.1, 1.1))
-    p.box((0, -0.44, 0), (0.155, 0.05, 0.155), cuff)
-    p.box((0, -0.52, 0.01), (0.12, 0.12, 0.13), glove)
+    p.box((0, -0.15, 0), (0.14, 0.26, 0.14), sleeve, top=(1.1, 1.1))
+    p.sphere((0, -UPPER_ARM, 0), 0.076, sleeve, segments=6, rings=4)  # elbow, so the bend never opens a gap
+    return p.mesh('UpperArm')
+
+
+def forearm(sleeve, cuff, glove, glove_accent=None):
+    p = Part()
+    p.box((0, -0.13, 0), (0.128, 0.26, 0.128), sleeve, top=(1.08, 1.08))
+    p.box((0, -0.25, 0), (0.155, 0.05, 0.155), cuff)
+    p.box((0, -0.33, 0.01), (0.12, 0.12, 0.13), glove)
     if glove_accent:
-        p.box((0, -0.5, 0.075), (0.1, 0.05, 0.02), glove_accent)
-    return p.mesh('Arm')
+        p.box((0, -0.31, 0.075), (0.1, 0.05, 0.02), glove_accent)
+    return p.mesh('Forearm')
 
 
 def pole(shaft, grip, basket, tip):
@@ -283,35 +297,43 @@ def _render_previews(name):
         bpy.ops.render.render(write_still=True)
 
 
-def knee(p, x, color):
-    """Round knee cap centred on the knee joint, so the thigh can fold without opening a gap."""
+def leg_joints(p, x, color):
+    """Round knee cap and hip centred on their joints, so the leg can fold without opening a gap."""
     p.sphere((x, KNEE_Y, 0.005), 0.112, color, segments=6, rings=4, scale=(0.9, 1, 1.05))
+    p.sphere((x, HIP_Y, 0), 0.115, color, segments=6, rings=4)
 
 
-def build_character(name, boots, shins, thighs, torso, arm, pole, ski):
-    """Each argument after `name` is a function returning that part's mesh.
+def build_character(name, *, boot, shin, thigh, pelvis, torso, head, upper_arm, forearm, pole, ski):
+    """Each argument after `name` is a function returning that part's mesh; `boot`, `shin` and `thigh`
+    are called with the side, -1 (left, -x) or 1 (right).
 
     Writes public/models/<name>.glb, art/<name>.blend and art/preview-<name>-{front,back}.png.
     """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = _material()
 
-    boots_obj = _add('Boots', boots(), mat)
-    shins_obj = _add('Shins', shins(), mat, (0, ANKLE_Y, 0), parent=boots_obj)
-    thighs_obj = _add('Thighs', thighs(), mat, (0, KNEE_Y - ANKLE_Y, 0), parent=shins_obj)
-    torso_obj = _add('Torso', torso(), mat, (0, HIP_Y - KNEE_Y, 0), parent=thighs_obj)
-    arm_mesh, pole_mesh, ski_mesh = arm(), pole(), ski()
-    # laid out in the game's rest pose: arms swung back a little, pole grip in the glove
+    # laid out in a rest pose: standing up, arms swung back a little, pole grip in the glove
+    pelvis_obj = _add('Pelvis', pelvis(), mat, (0, HIP_Y, 0))
+    torso_obj = _add('Torso', torso(), mat, (0, WAIST_Y - HIP_Y, 0), parent=pelvis_obj)
+    head_obj = _add('Head', head(), mat, (0, NECK_Y - WAIST_Y, 0), parent=torso_obj)
+    parts = [pelvis_obj, torso_obj, head_obj]
+    upper_mesh, fore_mesh, pole_mesh, ski_mesh = upper_arm(), forearm(), pole(), ski()
     for side, s in ((-1, 'L'), (1, 'R')):
-        arm_obj = _add(
-            f'Arm{s}', arm_mesh, mat, (SHOULDER[0] * side, SHOULDER[1] - HIP_Y, SHOULDER[2]), rot_x=ARM_REST, parent=torso_obj
+        thigh_obj = _add(f'Thigh{s}', thigh(side), mat, (LEG_X * side, 0, 0), parent=pelvis_obj)
+        shin_obj = _add(f'Shin{s}', shin(side), mat, (0, KNEE_Y - HIP_Y, 0), parent=thigh_obj)
+        boot_obj = _add(f'Boot{s}', boot(side), mat, (0, ANKLE_Y - KNEE_Y, 0), parent=shin_obj)
+        ski_obj = _add(f'Ski{s}', ski_mesh, mat, (SKI_AT[0] * side - LEG_X * side, SKI_AT[1] - ANKLE_Y, SKI_AT[2]), parent=boot_obj)
+        upper_obj = _add(
+            f'UpperArm{s}', upper_mesh, mat, (SHOULDER[0] * side, SHOULDER[1] - WAIST_Y, SHOULDER[2]), rot_x=ARM_REST, parent=torso_obj
         )
-        _add(f'Pole{s}', pole_mesh, mat, POLE_IN_HAND[0], rot_x=POLE_IN_HAND[1], parent=arm_obj)
-        _add(f'Ski{s}', ski_mesh, mat, (SKI_AT[0] * side, *SKI_AT[1:]))
+        fore_obj = _add(f'Forearm{s}', fore_mesh, mat, (0, -UPPER_ARM, 0), rot_x=-ARM_REST, parent=upper_obj)
+        tilt = 0.6
+        pole_at = (0, -FOREARM - POLE_HALF * math.cos(tilt), -POLE_HALF * math.sin(tilt))
+        pole_obj = _add(f'Pole{s}', pole_mesh, mat, pole_at, rot_x=tilt, parent=fore_obj)
+        parts += [thigh_obj, shin_obj, boot_obj, ski_obj, upper_obj, fore_obj, pole_obj]
 
-    for me in (boots_obj.data, shins_obj.data, thighs_obj.data, torso_obj.data, arm_mesh, pole_mesh, ski_mesh):
-        tris = sum(len(p.vertices) - 2 for p in me.polygons)
-        print(f'[{name}] {me.name}: {tris} tris')
+    for obj in parts:
+        print(f'[{name}] {obj.name}: {sum(len(p.vertices) - 2 for p in obj.data.polygons)} tris')
 
     os.makedirs(MODELS, exist_ok=True)
     bpy.ops.export_scene.gltf(
