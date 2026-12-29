@@ -113,6 +113,9 @@ export function generateCourse(seed = COURSE.seed): Course {
   return { obstacles, ramps, gates, liftX: LIFT_X, length }
 }
 
+/** The course being played. */
+export const course = generateCourse()
+
 /** Spatial index: obstacles bucketed by 10m of z so collision checks stay cheap. */
 export function bucketObstacles(obstacles: Obstacle[]) {
   const buckets = new Map<number, Obstacle[]>()

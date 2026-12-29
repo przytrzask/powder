@@ -1,13 +1,13 @@
 import { initAudio } from './audio'
 import { COURSE } from './config'
-import { generateCourse } from './course'
+import { course } from './course'
 import { resetInput } from './input'
 import { createClock, createPose, type FixedClock, lerpPose, type Pose, poseOf } from './loop'
 import { createRecording, type Recording } from './replay'
 import { createSim, type Sim } from './sim'
 import { canSendPhase, sendPhase, useGame } from './store'
 
-export const course = generateCourse(COURSE.seed)
+export { course } from './course'
 
 type Runtime = {
   sim: Sim

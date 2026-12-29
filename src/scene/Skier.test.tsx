@@ -24,6 +24,7 @@ const THREE = await import('three')
 extend({ Group: THREE.Group, Mesh: THREE.Mesh }) // <Canvas> does this in the game
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
 const { PHYS } = await import('../game/config')
+const { createPose } = await import('../game/loop')
 const { course, runtime } = await import('../game/runtime')
 const { createSim } = await import('../game/sim')
 const { CHARACTERS, useGame } = await import('../game/store')
@@ -162,7 +163,7 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
   beforeEach(() => {
     runtime.sim = createSim(course)
-    Object.assign(runtime.pose, { heading: 0, yaw: 0, flip: 0 })
+    Object.assign(runtime.pose, createPose())
     drawn.play(1)
   })
 
@@ -210,6 +211,21 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     for (const i of [0, 1]) {
       expect(kneeBend(i)).toBeLessThan(150)
       expect(elbowBend(i)).toBeLessThan(130)
+    }
+  })
+
+  it('rides every kicker with the skis on its deck, from entry to lip', () => {
+    for (const ramp of course.ramps) {
+      for (const t of [0, 0.5, 1]) {
+        const y = ramp.h * t
+        Object.assign(runtime.pose, { x: ramp.x, z: ramp.z + ramp.l * (t - 0.5), y })
+        drawn.play(0.05)
+        for (const i of [0, 1]) {
+          const base = lowest(part('Ski', i)) - (terrainHeight(ramp.x, ramp.z) + y)
+          expect(base).toBeGreaterThanOrEqual(0)
+          expect(base).toBeLessThan(0.05)
+        }
+      }
     }
   })
 

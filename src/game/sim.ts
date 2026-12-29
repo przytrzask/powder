@@ -1,6 +1,6 @@
 import { COURSE, PHYS, SCORE } from './config'
 import { bucketObstacles, type Course, type Obstacle } from './course'
-import { terrainHeight } from './terrain'
+import { createTerrain } from './terrain'
 import { type GrabKind, judgeLanding, type Landing } from './tricks'
 
 export type Input = {
@@ -80,6 +80,8 @@ export type Skier = {
 export type Sim = {
   course: Course
   nearby: (z: number) => Course['obstacles']
+  /** height of the course's snow, for clearing obstacles as drawn */
+  snow: (x: number, z: number) => number
   skier: Skier
   time: number
   style: number
@@ -106,6 +108,7 @@ export function createSim(course: Course): Sim {
   return {
     course,
     nearby: bucketObstacles(course.obstacles),
+    snow: createTerrain(course.ramps),
     skier: {
       x: 0,
       z: 0,
@@ -242,7 +245,7 @@ const CRASH_REASON: Record<Obstacle['kind'], string> = { tree: 'Hugged a tree', 
  * How high the skis are above the snow the obstacle stands on, as drawn: on bumps the skier's own snow can be
  * well above or below it.
  */
-const heightOver = (o: Obstacle, s: Skier) => s.y + terrainHeight(s.x, s.z) - terrainHeight(o.x, o.z)
+const heightOver = ({ skier: s, snow }: Sim, o: Obstacle) => s.y + snow(s.x, s.z) - snow(o.x, o.z)
 
 const NO_INPUT: Input = {
   left: false,
@@ -380,7 +383,7 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
       const dx = s.x - o.x
       const dz = s.z - o.z
       const min = o.r + PHYS.skierRadius
-      if (dx * dx + dz * dz < min * min && heightOver(o, s) < o.h) {
+      if (dx * dx + dz * dz < min * min && heightOver(sim, o) < o.h) {
         // bounce off to the side so the slide (and the fall line) is clear of the obstacle
         const side = Math.sign(dx) || 1
         crash(sim, CRASH_REASON[o.kind], events, side)

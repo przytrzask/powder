@@ -26,7 +26,7 @@ export function snowGeometry() {
  * Height of the drawn triangle at a point. It is up to a few centimetres off `terrainHeight` on moguls,
  * enough to bury anything painted flat on the snow.
  */
-export function drawnSnowHeight(x: number, z: number) {
+export function drawnSnowHeight(x: number, z: number, height = terrainHeight) {
   const column = Math.floor((x + WIDTH / 2) / CELL_X)
   const row = Math.floor((z - START) / CELL_Z)
   const x0 = column * CELL_X - WIDTH / 2
@@ -34,12 +34,12 @@ export function drawnSnowHeight(x: number, z: number) {
   const u = (x - x0) / CELL_X
   const v = (z - z0) / CELL_Z
   // three splits each cell along the diagonal between these two corners
-  const right = terrainHeight(x0 + CELL_X, z0)
-  const down = terrainHeight(x0, z0 + CELL_Z)
+  const right = height(x0 + CELL_X, z0)
+  const down = height(x0, z0 + CELL_Z)
   if (u + v <= 1) {
-    const near = terrainHeight(x0, z0)
+    const near = height(x0, z0)
     return near + (right - near) * u + (down - near) * v
   }
-  const far = terrainHeight(x0 + CELL_X, z0 + CELL_Z)
+  const far = height(x0 + CELL_X, z0 + CELL_Z)
   return far + (down - far) * (1 - u) + (right - far) * (1 - v)
 }
