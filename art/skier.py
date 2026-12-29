@@ -12,7 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lowpoly  # noqa: E402
-from lowpoly import ANKLE_Y, HIP_Y, KNEE_Y, Part  # noqa: E402
+from lowpoly import ANKLE_Y, HIP_Y, KNEE_Y, LEG_X, NECK_Y, WAIST_Y, Part  # noqa: E402
 
 # Palette picked from the reference photo.
 JACKET = '#262a31'
@@ -42,35 +42,37 @@ SKI_EDGE = '#24262b'
 BINDING = '#2e3137'
 
 
-def build_boots():
+def build_boot(s):
     p = Part()
-    for s in (-1, 1):
-        x = 0.16 * s
-        p.box((x, 0.085, 0.03), (0.17, 0.04, 0.32), SOLE)
-        p.box((x, 0.22, 0.02), (0.16, 0.24, 0.28), BOOT, top=(1, 0.8))
-        p.box((x, 0.25, 0.02), (0.17, 0.035, 0.27), BOOT_DARK)
-    return p.mesh('Boots')
+    x = LEG_X * s
+    p.box((x, 0.085, 0.03), (0.17, 0.04, 0.32), SOLE)
+    p.box((x, 0.22, 0.02), (0.16, 0.24, 0.28), BOOT, top=(1, 0.8))
+    p.box((x, 0.25, 0.02), (0.17, 0.035, 0.27), BOOT_DARK)
+    return p.mesh('Boot', shift=(-x, -ANKLE_Y, 0))
 
 
-def build_shins():
+def build_shin(s):
     p = Part()
-    for s in (-1, 1):
-        x = 0.16 * s
-        # baggy cargo pants: cuff over the boot, lower leg up to the knee
-        p.box((x, 0.37, 0.01), (0.21, 0.14, 0.27), PANTS)
-        p.box((x, 0.43, 0.0), (0.2, 0.12, 0.24), PANTS)
-    return p.mesh('Shins', shift=(0, -ANKLE_Y, 0))
+    x = LEG_X * s
+    # baggy cargo pants: cuff over the boot, lower leg up to the knee
+    p.box((x, 0.37, 0.01), (0.21, 0.14, 0.27), PANTS)
+    p.box((x, 0.43, 0.0), (0.2, 0.12, 0.24), PANTS)
+    return p.mesh('Shin', shift=(-x, -KNEE_Y, 0))
 
 
-def build_thighs():
+def build_thigh(s):
     p = Part()
-    for s in (-1, 1):
-        x = 0.16 * s
-        lowpoly.knee(p, x, PANTS)
-        p.box((x, 0.645, 0.0), (0.205, 0.35, 0.245), PANTS, top=(1.05, 1.05))
-        p.box((x + 0.105 * s, 0.62, 0.02), (0.04, 0.15, 0.14), PANTS_DARK)  # cargo pocket
-    p.box((0, 0.8, 0), (0.46, 0.14, 0.26), PANTS)
-    return p.mesh('Thighs', shift=(0, -KNEE_Y, 0))
+    x = LEG_X * s
+    lowpoly.leg_joints(p, x, PANTS)
+    p.box((x, 0.625, 0.0), (0.205, 0.31, 0.245), PANTS, top=(1.05, 1.05))
+    p.box((x + 0.105 * s, 0.62, 0.02), (0.04, 0.15, 0.14), PANTS_DARK)  # cargo pocket
+    return p.mesh('Thigh', shift=(-x, -HIP_Y, 0))
+
+
+def build_pelvis():
+    p = Part()
+    p.box((0, 0.79, 0), (0.46, 0.14, 0.26), PANTS, top=(0.8, 0.65))  # tapered, so it stays under the jacket when the hips tip
+    return p.mesh('Pelvis', shift=(0, -HIP_Y, 0))
 
 
 def build_torso():
@@ -94,7 +96,11 @@ def build_torso():
     p.box((0, 1.22, 0.163), (0.26, 0.025, 0.01), PACK_STRAP)  # sternum strap
     p.box((0, 1.1, -0.215), (0.38, 0.46, 0.13), PACK, top=(0.92, 0.85))
     p.box((0, 1.33, -0.215), (0.37, 0.05, 0.14), PACK_DARK)
+    return p.mesh('Torso', shift=(0, -WAIST_Y, 0))
 
+
+def build_head():
+    p = Part()
     # head: face + beard, helmet cut higher at the front, goggles on the helmet edge
     p.sphere((0, 1.58, 0), 0.16, SKIN, segments=8, rings=6, scale=(1, 1.12, 1))
     p.box((0, 1.49, 0.07), (0.22, 0.1, 0.16), BEARD, top=(1.05, 1.1))
@@ -104,16 +110,19 @@ def build_torso():
     p.box((0, 1.625, 0.165), (0.32, 0.1, 0.08), GOGGLE_FRAME)
     p.box((0, 1.625, 0.207), (0.28, 0.078, 0.012), LENS)
     p.box((0, 1.65, 0.214), (0.26, 0.02, 0.004), LENS_LIGHT)
-    return p.mesh('Torso', shift=(0, -HIP_Y, 0))
+    return p.mesh('Head', shift=(0, -NECK_Y, 0))
 
 
 lowpoly.build_character(
     'skier',
-    boots=build_boots,
-    shins=build_shins,
-    thighs=build_thighs,
+    boot=build_boot,
+    shin=build_shin,
+    thigh=build_thigh,
+    pelvis=build_pelvis,
     torso=build_torso,
-    arm=lambda: lowpoly.arm(JACKET, JACKET_DARK, GLOVE, GLOVE_ACCENT),
+    head=build_head,
+    upper_arm=lambda: lowpoly.upper_arm(JACKET),
+    forearm=lambda: lowpoly.forearm(JACKET, JACKET_DARK, GLOVE, GLOVE_ACCENT),
     pole=lambda: lowpoly.pole(POLE, GRIP, GRIP, SKI_EDGE),
     ski=lambda: lowpoly.ski(SKI_EDGE, SKI_EDGE, SKI_EDGE, SKI_TOP, BINDING),
 )

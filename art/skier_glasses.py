@@ -1,4 +1,4 @@
-"""Third skier, more detailed: charcoal ripstop shell with black chest and forearm bands, funnel collar
+"""Third skier, more detailed: charcoal ripstop shell with black chest and elbow bands, funnel collar
 and hood, khaki cargo pants, dark brown waffle-knit beanie flecked with blue, ginger-brown beard, sand
 boots, black pixel-graphic twin tips and off-white wraparound
 sport glasses with small smoked oval lenses. Writes public/models/skier-glasses.glb.
@@ -18,7 +18,7 @@ import bmesh
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lowpoly  # noqa: E402
-from lowpoly import ANKLE_Y, HIP_Y, KNEE_Y, Part  # noqa: E402
+from lowpoly import ANKLE_Y, FOREARM, HIP_Y, KNEE_Y, LEG_X, NECK_Y, UPPER_ARM, WAIST_Y, Part  # noqa: E402
 
 # Jacket and pants palette from the reference photos.
 JACKET = '#3b3d42'
@@ -70,63 +70,67 @@ HEAD = (0, 1.6, 0.0)
 HEAD_R = (0.138, 0.18, 0.16)  # half width, half height, half depth
 
 
-def build_boots():
+def build_boot(s):
     """Sand shell boots. The pants cuff covers everything above y ~0.28, so the detail sits low:
     DIN toe and heel lips, two instep buckles with steel bales and black ladders, the cuff hinge rivet."""
     p = Part()
-    for s in (-1, 1):
-        x = 0.16 * s
-        # sole with the toe and heel lips the binding clamps, dark tread under it
-        p.box((x, 0.067, 0.03), (0.15, 0.01, 0.31), TREAD)
-        p.box((x, 0.087, 0.03), (0.16, 0.03, 0.32), SHELL_DARK)
-        p.box((x, 0.092, 0.195), (0.12, 0.022, 0.03), SHELL_DARK)  # toe lip
-        p.box((x, 0.094, -0.14), (0.12, 0.026, 0.03), SHELL_DARK)  # heel lip
-        # lower shell: rounded toe box rising into the cuff
-        p.loft([(0.1, 0.08, 0.15, x, 0.03), (0.15, 0.08, 0.148, x, 0.025), (0.2, 0.078, 0.13, x, 0.005),
-                (0.34, 0.085, 0.118, x, -0.02)], SHELL, segments=12, power=2.6)
-        p.loft([(0.1, 0.076, 0.05, x, 0.13), (0.16, 0.07, 0.045, x, 0.125)], SHELL_SHADE, segments=10, power=2.6)  # toe cap
-        p.box((x, 0.115, -0.12), (0.15, 0.05, 0.06), SHELL_SHADE)  # heel counter
-        # instep buckles, angled down the front of the foot
-        # (y, z on the shell surface, tilt to follow the instep)
-        for y, z, tilt in ((0.165, 0.158, 0.75), (0.24, 0.128, 0.35)):
-            bx = x + 0.04 * s  # buckles sit on the outside of the instep
-            p.box((bx, y, z), (0.062, 0.03, 0.03), SHELL_DARK, rot=(tilt, 0, 0))  # catch
-            p.box((bx, y + 0.003, z + 0.014), (0.04, 0.022, 0.012), LADDER, rot=(tilt, 0, 0))  # ladder
-            p.box((bx + 0.004 * s, y + 0.012, z + 0.019), (0.036, 0.007, 0.008), BUCKLE, rot=(tilt, 0, 0))  # steel bale
-            p.box((x - 0.03 * s, y - 0.004, z - 0.004), (0.06, 0.022, 0.022), SHELL_SHADE, rot=(tilt, 0, 0))  # strap from the inside
-        # cuff hinge rivet on the outside of the ankle
-        p.cyl((x + 0.084 * s, 0.235, -0.035), 0.024, 0.012, SHELL_DARK, segments=8, rot=(0, 0, math.pi / 2))
-        p.cyl((x + 0.091 * s, 0.235, -0.035), 0.01, 0.006, LADDER, segments=6, rot=(0, 0, math.pi / 2))
-    return p.mesh('Boots')
+    x = LEG_X * s
+    # sole with the toe and heel lips the binding clamps, dark tread under it
+    p.box((x, 0.067, 0.03), (0.15, 0.01, 0.31), TREAD)
+    p.box((x, 0.087, 0.03), (0.16, 0.03, 0.32), SHELL_DARK)
+    p.box((x, 0.092, 0.195), (0.12, 0.022, 0.03), SHELL_DARK)  # toe lip
+    p.box((x, 0.094, -0.14), (0.12, 0.026, 0.03), SHELL_DARK)  # heel lip
+    # lower shell: rounded toe box rising into the cuff
+    p.loft([(0.1, 0.08, 0.15, x, 0.03), (0.15, 0.08, 0.148, x, 0.025), (0.2, 0.078, 0.13, x, 0.005),
+            (0.34, 0.085, 0.118, x, -0.02)], SHELL, segments=12, power=2.6)
+    p.loft([(0.1, 0.076, 0.05, x, 0.13), (0.16, 0.07, 0.045, x, 0.125)], SHELL_SHADE, segments=10, power=2.6)  # toe cap
+    p.box((x, 0.115, -0.12), (0.15, 0.05, 0.06), SHELL_SHADE)  # heel counter
+    # instep buckles, angled down the front of the foot
+    # (y, z on the shell surface, tilt to follow the instep)
+    for y, z, tilt in ((0.165, 0.158, 0.75), (0.24, 0.128, 0.35)):
+        bx = x + 0.04 * s  # buckles sit on the outside of the instep
+        p.box((bx, y, z), (0.062, 0.03, 0.03), SHELL_DARK, rot=(tilt, 0, 0))  # catch
+        p.box((bx, y + 0.003, z + 0.014), (0.04, 0.022, 0.012), LADDER, rot=(tilt, 0, 0))  # ladder
+        p.box((bx + 0.004 * s, y + 0.012, z + 0.019), (0.036, 0.007, 0.008), BUCKLE, rot=(tilt, 0, 0))  # steel bale
+        p.box((x - 0.03 * s, y - 0.004, z - 0.004), (0.06, 0.022, 0.022), SHELL_SHADE, rot=(tilt, 0, 0))  # strap from the inside
+    # cuff hinge rivet on the outside of the ankle
+    p.cyl((x + 0.084 * s, 0.235, -0.035), 0.024, 0.012, SHELL_DARK, segments=8, rot=(0, 0, math.pi / 2))
+    p.cyl((x + 0.091 * s, 0.235, -0.035), 0.01, 0.006, LADDER, segments=6, rot=(0, 0, math.pi / 2))
+    return p.mesh('Boot', shift=(-x, -ANKLE_Y, 0))
 
 
 def pants_leg(p, x, rings):
     p.loft([(y, rx, rz, x, cz) for y, rx, rz, cz in rings], PANTS, segments=12, power=2.4)
 
 
-def build_shins():
+def build_shin(s):
     p = Part()
-    for s in (-1, 1):
-        x = 0.16 * s
-        # baggy cargo pants: wide cuff over the boot, a hem band, lower leg up into the knee
-        p.loft([(0.255, 0.118, 0.146, x, 0.01), (0.285, 0.119, 0.147, x, 0.01)], PANTS_DARK, segments=12, power=2.4)
-        pants_leg(p, x, [(0.28, 0.116, 0.144, 0.01), (0.36, 0.112, 0.138, 0.008), (0.42, 0.104, 0.126, 0.004), (0.49, 0.1, 0.12, 0.0)])
-    return p.mesh('Shins', shift=(0, -ANKLE_Y, 0))
+    x = LEG_X * s
+    # baggy cargo pants: wide cuff over the boot, a hem band, lower leg up into the knee
+    p.loft([(0.255, 0.118, 0.146, x, 0.01), (0.285, 0.119, 0.147, x, 0.01)], PANTS_DARK, segments=12, power=2.4)
+    pants_leg(p, x, [(0.28, 0.116, 0.144, 0.01), (0.36, 0.112, 0.138, 0.008), (0.42, 0.104, 0.126, 0.004), (0.49, 0.1, 0.12, 0.0)])
+    return p.mesh('Shin', shift=(-x, -KNEE_Y, 0))
 
 
-def build_thighs():
+def build_thigh(s):
     p = Part()
-    for s in (-1, 1):
-        x = 0.16 * s
-        p.sphere((x, KNEE_Y, 0.005), 0.112, PANTS, segments=10, rings=6, scale=(0.92, 1, 1.07))
-        pants_leg(p, x, [(0.47, 0.102, 0.122, 0.0), (0.56, 0.108, 0.126, 0.0), (0.68, 0.112, 0.13, 0.0), (0.8, 0.115, 0.132, 0.0)])
-        # cargo pocket on the outside of the thigh, flap on top
-        px = x + 0.107 * s
-        p.box((px, 0.6, 0.015), (0.04, 0.15, 0.15), PANTS_DARK, top=(1, 0.95))
-        p.box((px + 0.004 * s, 0.68, 0.015), (0.044, 0.035, 0.158), PANTS)
-        p.box((px + 0.022 * s, 0.665, 0.015), (0.006, 0.012, 0.03), PANTS_DARK)  # snap
-    p.loft([(0.72, 0.235, 0.136), (0.8, 0.24, 0.14), (0.87, 0.238, 0.138)], PANTS, segments=12, power=3)
-    return p.mesh('Thighs', shift=(0, -KNEE_Y, 0))
+    x = LEG_X * s
+    p.sphere((x, KNEE_Y, 0.005), 0.112, PANTS, segments=10, rings=6, scale=(0.92, 1, 1.07))
+    pants_leg(p, x, [(0.47, 0.102, 0.122, 0.0), (0.56, 0.108, 0.126, 0.0), (0.68, 0.112, 0.13, 0.0), (HIP_Y, 0.115, 0.132, 0.0)])
+    p.sphere((x, HIP_Y, 0), 0.115, PANTS, segments=12, rings=6, scale=(1, 1, 1.12))  # round hip, so the leg can fold
+    # cargo pocket on the outside of the thigh, flap on top
+    px = x + 0.107 * s
+    p.box((px, 0.6, 0.015), (0.04, 0.15, 0.15), PANTS_DARK, top=(1, 0.95))
+    p.box((px + 0.004 * s, 0.68, 0.015), (0.044, 0.035, 0.158), PANTS)
+    p.box((px + 0.022 * s, 0.665, 0.015), (0.006, 0.012, 0.03), PANTS_DARK)  # snap
+    return p.mesh('Thigh', shift=(-x, -HIP_Y, 0))
+
+
+def build_pelvis():
+    p = Part()
+    # tapered at the top, so it stays under the jacket when the hips tip
+    p.loft([(0.72, 0.235, 0.136), (0.79, 0.238, 0.138), (0.86, 0.18, 0.09)], PANTS, segments=12, power=3)
+    return p.mesh('Pelvis', shift=(0, -HIP_Y, 0))
 
 
 # Torso: (y, half width, half depth). The black band runs between the BAND_Y rings.
@@ -156,7 +160,7 @@ def jacket_color(i, k, c):
 
 
 def face_z(x, y):
-    """Front of the face at (x, y): the head sphere with build_head's jaw taper, flat face and chin."""
+    """Front of the face at (x, y): the head sphere with add_face's jaw taper, flat face and chin."""
     hx, hy, hz = HEAD_R
     ny = (y - HEAD[1]) / hy
     taper = 1 - 0.24 * min(1, max(0, 0.15 - ny) / 1.1)
@@ -168,7 +172,7 @@ def face_z(x, y):
     return HEAD[2] + z
 
 
-def build_head(p):
+def add_face(p):
     hx, hy, hz = HEAD_R
 
     def norm(v):
@@ -370,42 +374,53 @@ def build_torso():
         p.sweep([(x, 0.745, torso_surface_z(x, 0.745) + 0.004), (x + 0.006 * s, 0.7, torso_surface_z(x, 0.745) + 0.008)], [(0.006, 0.006)] * 2, CORD, up=(0, 0, 1))
         p.box((x + 0.007 * s, 0.69, torso_surface_z(x, 0.745) + 0.009), (0.016, 0.026, 0.016), BAND)
     build_yoke(p)
-    build_head(p)
+    return p.mesh('Torso', shift=(0, -WAIST_Y, 0))
+
+
+def build_head():
+    p = Part()
+    add_face(p)
     build_beanie(p)
     build_glasses(p)
-    return p.mesh('Torso', shift=(0, -HIP_Y, 0))
+    return p.mesh('Head', shift=(0, -NECK_Y, 0))
 
 
-# Arm, down from the shoulder joint: (y, half width, half depth, x, z). The sleeve tapers to the wrist,
-# the elbow sits a little back so the forearm comes forward, and the cuff flares over the glove.
-# The black band goes round the forearm at the chest band's height.
-ARM_BAND = (-0.31, -0.17)
-SLEEVE = [(0.0, 0.069, 0.071, 0, 0), (-0.08, 0.066, 0.068, 0, -0.008), (ARM_BAND[1], 0.061, 0.063, 0, -0.018),
-          (-0.24, 0.059, 0.061, 0, -0.024), (ARM_BAND[0], 0.057, 0.059, 0, -0.018), (-0.39, 0.056, 0.058, 0, -0.006),
-          (-0.44, 0.062, 0.064, 0, 0.0), (-0.47, 0.07, 0.072, 0, 0.004)]
+# Sleeve, down from the shoulder and from the elbow: (y, half width, half depth, x, z). It tapers to the
+# wrist and the cuff flares over the glove. The black band goes round the elbow at the chest band's
+# height, so it runs from the end of the upper arm onto the forearm.
+UPPER_BAND, FORE_BAND = -0.2, -0.09
+UPPER_SLEEVE = [(0.0, 0.069, 0.071, 0, 0), (-0.1, 0.065, 0.067, 0, 0), (UPPER_BAND, 0.061, 0.063, 0, 0), (-UPPER_ARM, 0.059, 0.061, 0, 0)]
+FORE_SLEEVE = [(0.0, 0.059, 0.061, 0, 0), (FORE_BAND, 0.057, 0.059, 0, 0), (-0.2, 0.056, 0.058, 0, 0),
+               (-0.252, 0.062, 0.064, 0, 0.0), (-0.282, 0.07, 0.072, 0, 0.004)]
 
 
-def build_arm():
+def build_upper_arm():
+    p = Part()
+    # round top centred on the joint: whatever the arm's rotation, the sleeve stays closed under the yoke
+    p.sphere((0, 0, 0), 0.069, JACKET, segments=12, rings=8, scale=(1, 1, 1.03))
+    p.loft(UPPER_SLEEVE, lambda i, k, c: BAND if c.y < UPPER_BAND + 0.001 else JACKET, segments=12, power=2.2)
+    p.sphere((0, -UPPER_ARM, 0), 0.0605, BAND, segments=12, rings=8)  # elbow
+    return p.mesh('UpperArm')
+
+
+def build_forearm():
     p = Part()
 
     def sleeve(i, k, c):
         if k is None:
-            return LINING if c.y < -0.4 else JACKET  # inside of the cuff
-        if ARM_BAND[0] - 0.001 < c.y < ARM_BAND[1] + 0.001:
-            return BAND
-        return JACKET
+            return LINING if c.y < -0.1 else BAND  # inside of the cuff
+        return BAND if c.y > FORE_BAND - 0.001 else JACKET
 
-    # round top centred on the joint: whatever the arm's rotation, the sleeve stays closed under the yoke
-    p.sphere((0, 0, 0), 0.069, JACKET, segments=12, rings=8, scale=(1, 1, 1.03))
-    p.loft(SLEEVE, sleeve, segments=12, power=2.2)
-    # glove: gauntlet inside the cuff, rounded padded hand, knuckle ridge, thumb wrapped round the grip
-    p.loft([(-0.43, 0.055, 0.058, 0, 0.002), (-0.49, 0.062, 0.066, 0, 0.006)], GLOVE, segments=10)
-    p.loft([(-0.475, 0.056, 0.062, 0, 0.01), (-0.51, 0.06, 0.068, 0, 0.012), (-0.56, 0.058, 0.066, 0, 0.014),
-            (-0.6, 0.052, 0.06, 0, 0.012), (-0.615, 0.04, 0.046, 0, 0.01)], GLOVE, segments=12, power=2.6)
-    p.loft([(-0.495, 0.044, 0.008, 0, 0.074), (-0.55, 0.046, 0.008, 0, 0.078)], GLOVE_PANEL, segments=8, power=3)  # padded back
-    p.sweep([(-0.05, -0.565, 0.075), (0, -0.568, 0.08), (0.05, -0.565, 0.075)], [(0.012, 0.014)] * 3, GLOVE_PANEL, up=(0, 1, 0))  # knuckles
-    p.loft([(-0.0, 0.017, 0.019), (-0.055, 0.016, 0.018), (-0.07, 0.011, 0.012)], GLOVE, segments=8, center=(0, -0.49, 0.075), rot=(0.5, 0, 0))  # thumb
-    return p.mesh('Arm')
+    p.loft(FORE_SLEEVE, sleeve, segments=12, power=2.2)
+    # glove round the grip: gauntlet inside the cuff, rounded padded hand, knuckle ridge, thumb
+    g = -FOREARM
+    p.loft([(g + 0.078, 0.055, 0.058, 0, 0.002), (g + 0.018, 0.062, 0.066, 0, 0.006)], GLOVE, segments=10)
+    p.loft([(g + 0.033, 0.056, 0.062, 0, 0.01), (g - 0.002, 0.06, 0.068, 0, 0.012), (g - 0.052, 0.058, 0.066, 0, 0.014),
+            (g - 0.092, 0.052, 0.06, 0, 0.012), (g - 0.107, 0.04, 0.046, 0, 0.01)], GLOVE, segments=12, power=2.6)
+    p.loft([(g + 0.013, 0.044, 0.008, 0, 0.074), (g - 0.042, 0.046, 0.008, 0, 0.078)], GLOVE_PANEL, segments=8, power=3)  # padded back
+    p.sweep([(-0.05, g - 0.057, 0.075), (0, g - 0.06, 0.08), (0.05, g - 0.057, 0.075)], [(0.012, 0.014)] * 3, GLOVE_PANEL, up=(0, 1, 0))  # knuckles
+    p.loft([(-0.0, 0.017, 0.019), (-0.055, 0.016, 0.018), (-0.07, 0.011, 0.012)], GLOVE, segments=8, center=(0, g + 0.018, 0.075), rot=(0.5, 0, 0))  # thumb
+    return p.mesh('Forearm')
 
 
 SKI_LEN, SKI_THICK, SKI_COLS = 0.92, 0.045, 5  # half length, thickness, columns across the top graphic
@@ -478,11 +493,14 @@ def build_pole():
 
 lowpoly.build_character(
     'skier-glasses',
-    boots=build_boots,
-    shins=build_shins,
-    thighs=build_thighs,
+    boot=build_boot,
+    shin=build_shin,
+    thigh=build_thigh,
+    pelvis=build_pelvis,
     torso=build_torso,
-    arm=build_arm,
+    head=build_head,
+    upper_arm=build_upper_arm,
+    forearm=build_forearm,
     pole=build_pole,
     ski=build_ski,
 )
