@@ -49,7 +49,7 @@ Losing window focus or hiding the tab pauses a run; coming back leaves it paused
 - Kickers in three sizes (0.8 / 1.3 / 2.2 m) — air time grows with height. Space on a kicker pops (stronger near the lip, small grace window just after); Space elsewhere is a small ollie
 - Tricks: spins (per 180°), flips (per 360°), corks (flip + spin), shifty (~90° twist and back, no spin), grabs (per held time; Safety, Mute and Tail Grab, named after the one held longest, Mute worth the most). Must land with skis roughly aligned with travel direction, upright, and not grabbing — otherwise it's a crash. A grab still held at touchdown has 0.1 s to be let go: the trick then counts as it was at touchdown, otherwise (or on taking off again still holding) it's a "Didn't let go" crash
 - Clean landings add tricks to a **combo pot**; each extra trick in the chain raises the multiplier. The pot banks into Style after ~2.5 s of clean riding
-- **Crash** (hit tree/rock/lift pole, or bad landing): lose the unbanked pot, tumble briefly, speed cut heavily → next trick is harder
+- **Crash** (hit tree/rock/lift pole, or bad landing): lose the unbanked pot, tumble briefly, speed cut heavily → next trick is harder. Trees, rocks and lift poles block only as high as they are drawn: skis above the top of a rock clear it, bumps in the snow included
 - Passing between gate flags: small style bonus
 - Finish: final score = style + time bonus (faster = more)
 

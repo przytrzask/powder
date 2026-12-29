@@ -1,5 +1,6 @@
 import { COURSE, PHYS, SCORE } from './config'
 import { bucketObstacles, type Course, type Obstacle } from './course'
+import { terrainHeight } from './terrain'
 import { type GrabKind, judgeLanding, type Landing } from './tricks'
 
 export type Input = {
@@ -237,6 +238,12 @@ function launchOffRamp(s: Skier, events: SimEvent[], h = s.y) {
 
 const CRASH_REASON: Record<Obstacle['kind'], string> = { tree: 'Hugged a tree', rock: 'Hit a rock', pole: 'Hit the lift' }
 
+/**
+ * How high the skis are above the snow the obstacle stands on, as drawn: on bumps the skier's own snow can be
+ * well above or below it.
+ */
+const heightOver = (o: Obstacle, s: Skier) => s.y + terrainHeight(s.x, s.z) - terrainHeight(o.x, o.z)
+
 const NO_INPUT: Input = {
   left: false,
   right: false,
@@ -373,7 +380,7 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
       const dx = s.x - o.x
       const dz = s.z - o.z
       const min = o.r + PHYS.skierRadius
-      if (dx * dx + dz * dz < min * min && s.y < o.h) {
+      if (dx * dx + dz * dz < min * min && heightOver(o, s) < o.h) {
         // bounce off to the side so the slide (and the fall line) is clear of the obstacle
         const side = Math.sign(dx) || 1
         crash(sim, CRASH_REASON[o.kind], events, side)
