@@ -1,4 +1,4 @@
-import { COURSE } from './config'
+import { COURSE, PHYS } from './config'
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0
@@ -33,11 +33,26 @@ const RAMP_SIZES: readonly [RampSize, ...RampSize[]] = [
 const LIFT_SPACING = 60
 // length of the flagged approach in front of each kicker
 export const RAMP_RUN_IN = 15
+// Snow kept clear before and after each gate's line: as long an approach as a kicker's run-in, and room to turn away
+// after the gate.
+const GATE_APPROACH = RAMP_RUN_IN
+const GATE_EXIT = 10
 
 // Heights at scale 1, matching the drawn models (src/scene): an obstacle blocks you up to what you see.
 const TREE_HEIGHT = 5
 const ROCK_HEIGHT = 0.57
+const TREE_BRANCHES = 1.5 // radius of the lowest ones, which reach out over the trunk circle you crash into
 const heightOf = (kind: 'tree' | 'rock', scale: number) => (kind === 'tree' ? TREE_HEIGHT : ROCK_HEIGHT) * scale
+
+/**
+ * Whether an obstacle stands in a gate's opening, or in the way in or out of it: near enough for a skier there to
+ * hit it, or with branches hanging in past a flag.
+ */
+function blocksGate(o: Obstacle, g: Gate) {
+  const reach = o.r + PHYS.skierRadius
+  const sideReach = o.kind === 'tree' ? Math.max(reach, TREE_BRANCHES * o.scale) : reach
+  return Math.abs(o.x - g.x) < g.halfWidth + sideReach && o.z > g.z - GATE_APPROACH - reach && o.z < g.z + GATE_EXIT + reach
+}
 
 export function generateCourse(seed = COURSE.seed): Course {
   const rand = mulberry32(seed)
@@ -110,7 +125,12 @@ export function generateCourse(seed = COURSE.seed): Course {
     }
   }
 
-  return { obstacles, ramps, gates, liftX: LIFT_X, length }
+  // Clear the gates last. Skipping these spots while scattering would draw other random numbers from there on and
+  // reshuffle the rest of the course; this way only what stands in the way of a gate goes
+  // (on other seeds that can be a lift pole; the cable just spans the gap).
+  const clearOfGates = obstacles.filter((o) => !gates.some((g) => blocksGate(o, g)))
+
+  return { obstacles: clearOfGates, ramps, gates, liftX: LIFT_X, length }
 }
 
 /** The course being played. */
