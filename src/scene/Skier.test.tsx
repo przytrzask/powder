@@ -53,9 +53,9 @@ async function drawSkier() {
       })
     },
     /** `eachFrame` runs before every frame, for motion the sim would make */
-    play: (seconds: number, eachFrame?: (dt: number) => void) => {
-      for (const end = time + seconds; time < end; time += 1 / 60) {
-        eachFrame?.(1 / 60)
+    play: (seconds: number, eachFrame?: (dt: number) => void, dt = 1 / 60) => {
+      for (const end = time + seconds; time < end; time += dt) {
+        eachFrame?.(dt)
         advance(time)
       }
       scene.updateMatrixWorld(true)
@@ -169,6 +169,8 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   /** hip, knee and ankle, in the world */
   const leg = (i: number) => [joint(part('Thigh', i)), joint(part('Shin', i)), joint(part('Boot', i))] as const
   const kneeBend = (i: number) => bendAt(...leg(i))
+  /** how far a boot is in front of the hips */
+  const forward = (i: number) => part('Pelvis').worldToLocal(joint(part('Boot', i))).z
   const legLength = (i: number) => {
     const [hip, , ankle] = leg(i)
     return hip.distanceTo(ankle)
@@ -233,6 +235,7 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     expect(legLength(outside)).toBeGreaterThan(legLength(inside) * 1.15)
     expect(kneeBend(outside)).toBeGreaterThan(150)
     expect(kneeBend(inside)).toBeLessThan(120)
+    expect(forward(inside)).toBeGreaterThan(forward(outside) + 0.05) // inside foot ahead
     // both skis stay down, on their edges
     const snow = terrainHeight(runtime.pose.x, runtime.pose.z)
     for (const i of [0, 1]) {
@@ -267,6 +270,45 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
       THREE.MathUtils.euclideanModulo((facing(part(name)) - runtime.pose.yaw) * direction + Math.PI, Math.PI * 2) - Math.PI
     expect(ahead('Torso')).toBeGreaterThan(0.2)
     expect(ahead('Head')).toBeGreaterThan(ahead('Torso') + 0.3)
+  })
+
+  it.each([1, -1])('looks over the inside shoulder in a turn riding switch (%i)', (direction) => {
+    Object.assign(runtime.pose, { heading: 0, yaw: Math.PI })
+    drawn.play(0.5)
+    carve(direction, true)
+    // facing uphill, the inside of the turn is on the other side of the body
+    const body = runtime.pose.yaw
+    const turned = (name: string) => THREE.MathUtils.euclideanModulo(facing(part(name)) - body + Math.PI, Math.PI * 2) - Math.PI
+    expect((turned('Head') - turned('Torso')) * -direction).toBeGreaterThan(0.2)
+  })
+
+  it.each(GRABS.flatMap(([grab]) => [1, -1].map((direction) => [grab, direction] as const)))(
+    'leads a spin with the head in a %s grab (%i)',
+    (grab, direction) => {
+      Object.assign(runtime.sim.skier, { airborne: true, grabbing: grab })
+      drawn.play(0.5)
+      drawn.play(0.4, (dt) => {
+        runtime.pose.yaw += direction * PHYS.spinRate * dt
+      })
+      const lead = THREE.MathUtils.euclideanModulo(facing(part('Head')) - facing(part('Torso')) + Math.PI, Math.PI * 2) - Math.PI
+      expect(lead * direction).toBeGreaterThan(0.2)
+    },
+  )
+
+  it.each([
+    ['safety', 'mute'],
+    ['mute', 'safety'],
+    ['mute', 'tail'],
+    ['tail', 'mute'],
+  ])('swings the elbows without a jump from a %s to a %s grab', (from, to) => {
+    Object.assign(runtime.sim.skier, { airborne: true, grabbing: from })
+    drawn.play(1)
+    Object.assign(runtime.sim.skier, { grabbing: to })
+    for (let frame = 0; frame < 60; frame++) {
+      const before = [0, 1].map((i) => joint(part('Forearm', i)))
+      drawn.play(1 / 120, undefined, 1 / 120)
+      for (const [i, elbow] of before.entries()) expect(joint(part('Forearm', i)).distanceTo(elbow)).toBeLessThan(0.3) // a fast swing; a flip is over 0.6
+    }
   })
 
   it.each(GRABS)('reaches down to the ski with a bent elbow in a %s grab', (grab, hand) => {

@@ -11,6 +11,7 @@ import type { GrabKind } from '../game/tricks'
 import { CRASH_POSE, GRAB_HOLD, poseTarget, READY } from './skierPoses'
 import {
   applyPose,
+  createElbows,
   type Hold,
   type Joints,
   leanInto,
@@ -107,9 +108,10 @@ function createFollower(start: Pose) {
   }
   return {
     /** `snap`: stiffer on the pop, so the legs fire straight and the arms swing up at once. */
-    step(target: Pose, snap: boolean, dt: number): Pose {
+    step(target: Pose, snap: boolean, grounded: boolean, dt: number): Pose {
       const legs = snap ? 1400 : 700
       const arms = snap ? 900 : 450
+      const skis = grounded ? 2000 : 500
       const legDamping = 2 * 0.62 * Math.sqrt(legs) // a small overshoot, like the arms
       const armDamping = 2 * 0.65 * Math.sqrt(arms)
       const both = (springs: [Spring3, Spring3], to: Pair<Vec>, stiffness: number, damping: number): Pair<Vec> => [
@@ -122,9 +124,9 @@ function createFollower(start: Pose) {
         torsoTurn: stepSpring3(sp.torsoTurn, target.torsoTurn, 300, 28, dt),
         // quicker than the shoulders, so the head gets there first
         headTurn: stepSpring3(sp.headTurn, target.headTurn, 500, 40, dt),
-        // no overshoot: the skis must not dip into the snow
-        feet: both(sp.feet, target.feet, 500, 45),
-        feetTurn: both(sp.feetTurn, target.feetTurn, 500, 45),
+        // no overshoot: the skis must not dip into the snow, and on landing they go flat at once
+        feet: both(sp.feet, target.feet, skis, 2 * Math.sqrt(skis)),
+        feetTurn: both(sp.feetTurn, target.feetTurn, skis, 2 * Math.sqrt(skis)),
         hands: both(sp.hands, target.hands, arms, armDamping),
         elbows: both(sp.elbows, target.elbows, 300, 30),
         // poles swing on the wrist a beat behind the arm
@@ -254,7 +256,13 @@ export function Skier() {
   const body = useRef<THREE.Group>(null!) // hangs the body below the pivot
   const skis = useRef<THREE.Mesh[]>([]) // hidden while they fly off in a crash
   const parts = useRef(createJoints()) // replaced by the drawn groups as they mount
-  const springs = useRef({ follower: createFollower(READY), holds: createHolds(), incline: spring(), tucked: spring() })
+  const springs = useRef({
+    follower: createFollower(READY),
+    holds: createHolds(),
+    elbows: createElbows(),
+    incline: spring(),
+    tucked: spring(),
+  })
   const gear = useRef<THREE.Group>(null!)
   const loose = useRef<Loose[]>([])
   const yaw = useRef(0)
@@ -273,7 +281,7 @@ export function Skier() {
     const crashed = s.crashT > 0
     const ps = moves.current
     const joints = parts.current
-    const { follower, holds, incline, tucked } = springs.current
+    const { follower, holds, elbows, incline, tucked } = springs.current
 
     // how fast the heading, spin and flip are turning (smoothed: frames without a sim step read 0)
     const lt = last.current
@@ -318,7 +326,7 @@ export function Skier() {
       ps.plant = [0, 0]
       // go limp, then gather the arms and legs in again to stand up; the boots stay on
       const limp = p > 0.8 ? poseTarget(s, ps, { spinVel: 0, tuck: 0, flipDir: 0 }) : CRASH_POSE
-      applyPose(joints, follower.step(limp, false, dt), holds.step(null, dt))
+      applyPose(joints, follower.step(limp, false, true, dt), holds.step(null, dt), elbows, dt)
       return
     }
 
@@ -362,7 +370,7 @@ export function Skier() {
       const { torsoTurn, headTurn } = target
       const twist = clamp(-wrap(yaw.current - (facing > 0 ? 0 : Math.PI)) * 0.45, -0.55, 0.55)
       // the head leads: it looks into the turn before the shoulders and skis have come round
-      const look = clamp(turnRate / PHYS.turnRate, -1, 1) * 0.6
+      const look = clamp(turnRate / PHYS.turnRate, -1, 1) * 0.6 * facing // riding switch: over the inside shoulder
       target = {
         ...target,
         torsoTurn: [torsoTurn[0], torsoTurn[1] + twist, torsoTurn[2]],
@@ -392,8 +400,8 @@ export function Skier() {
 
     // Springs make the release snap: hold Space and the skier sinks, let go and the legs fire straight
     // with the arms swinging up, then fold into the air stance.
-    const pose = follower.step(target, ps.takeoff > 0, dt)
-    applyPose(joints, leanInto(pose, lean * facing, carveLoad), holds.step(s.grabbing, dt))
+    const pose = follower.step(target, ps.takeoff > 0, grounded, dt)
+    applyPose(joints, leanInto(pose, lean * facing, carveLoad), holds.step(s.grabbing, dt), elbows, dt)
 
     // Flips rotate around the body's centre, which drops as the knees pull up into a tuck or grab.
     pivot.current.position.y = damp(pivot.current.position.y, target.pelvis[1] + 0.05, 12, dt)

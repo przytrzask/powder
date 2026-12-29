@@ -69,22 +69,48 @@ function hang(part: THREE.Object3D, top: THREE.Vector3, bottom: THREE.Vector3, f
 }
 
 const along = new THREE.Vector3()
+const aim = new THREE.Vector3()
 const bend = new THREE.Vector3()
 /**
- * Two-bone limb from `from` towards `to`, its middle joint pointing towards `aim`. Moves `to` in if it's
+ * Two-bone limb from `from` towards `to`, its middle joint pointing `towards`. Moves `to` in if it's
  * out of reach, writes the joint, and leaves the bend direction (square to the limb) in `bend`.
  */
-function reach(from: THREE.Vector3, to: THREE.Vector3, upper: number, lower: number, aim: THREE.Vector3, joint: THREE.Vector3) {
+function reach(from: THREE.Vector3, to: THREE.Vector3, upper: number, lower: number, towards: THREE.Vector3, joint: THREE.Vector3) {
   along.subVectors(to, from)
   const length = Math.min(along.length(), (upper + lower) * MAX_STRETCH)
   along.normalize()
   to.copy(from).addScaledVector(along, length)
   const down = (upper * upper - lower * lower + length * length) / (2 * length)
-  bend.copy(aim).addScaledVector(along, -aim.dot(along)).normalize()
+  bend.copy(towards).addScaledVector(along, -towards.dot(along)).normalize()
   joint
     .copy(from)
     .addScaledVector(along, down)
     .addScaledVector(bend, Math.sqrt(Math.max(0, upper * upper - down * down)))
+}
+
+/** Which way an arm ran and its elbow pointed when last drawn. */
+export type Elbow = { along: THREE.Vector3; bend: THREE.Vector3 }
+export const createElbows = (): Pair<Elbow> => [
+  { along: new THREE.Vector3(), bend: new THREE.Vector3() },
+  { along: new THREE.Vector3(), bend: new THREE.Vector3() },
+]
+const ELBOW_RATE = 14 // rad/s
+const swing = new THREE.Quaternion()
+const across = new THREE.Vector3()
+/**
+ * Where an elbow should point now, written to `aim`: it swings along with the arm and turns towards
+ * `aim` at a limited rate. Aiming alone would flip the elbow over whenever the arm swings past its aim.
+ */
+function steadyElbow({ along: was, bend: elbow }: Elbow, from: THREE.Vector3, to: THREE.Vector3, dt: number) {
+  along.subVectors(to, from).normalize()
+  aim.addScaledVector(along, -aim.dot(along)).normalize()
+  if (was.lengthSq() > 0) {
+    elbow.applyQuaternion(swing.setFromUnitVectors(was, along))
+    const angle = Math.atan2(across.crossVectors(elbow, aim).dot(along), elbow.dot(aim))
+    elbow.applyAxisAngle(along, THREE.MathUtils.clamp(angle, -ELBOW_RATE * dt, ELBOW_RATE * dt)).normalize()
+  } else elbow.copy(aim)
+  was.copy(along)
+  aim.copy(elbow)
 }
 
 const hips = [new THREE.Vector3(), new THREE.Vector3()] as const
@@ -92,11 +118,10 @@ const hand = new THREE.Vector3()
 const held = new THREE.Vector3()
 const shoulder = new THREE.Vector3()
 const middle = new THREE.Vector3()
-const aim = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** Moves the drawn parts into a pose. */
-export function applyPose(joints: Joints, pose: Pose, holds: Pair<Hold>) {
+/** Moves the drawn parts into a pose, `dt` seconds after the last one. */
+export function applyPose(joints: Joints, pose: Pose, holds: Pair<Hold>, arms: Pair<Elbow>, dt: number) {
   const { pelvis, torso, head } = joints
   turn(pelvis, pose.pelvisTurn)
   pelvis.position.set(...pose.pelvis)
@@ -114,8 +139,8 @@ export function applyPose(joints: Joints, pose: Pose, holds: Pair<Hold>) {
       .applyQuaternion(pelvis.quaternion)
       .add(pelvis.position)
     const ankle = joints.feet[i].position
-    const across = Math.hypot(hip.x - ankle.x, hip.z - ankle.z)
-    drop = Math.max(drop, hip.y - ankle.y - Math.sqrt(Math.max(0, leg * leg - across * across)))
+    const apart = Math.hypot(hip.x - ankle.x, hip.z - ankle.z)
+    drop = Math.max(drop, hip.y - ankle.y - Math.sqrt(Math.max(0, leg * leg - apart * apart)))
   }
   pelvis.position.y -= drop
   for (const i of SIDES) {
@@ -155,6 +180,7 @@ export function applyPose(joints: Joints, pose: Pose, holds: Pair<Hold>) {
     }
     const [elbowAway, elbowUp, elbowForward] = pose.elbows[i]
     aim.set(elbowAway * out(i), elbowUp, elbowForward)
+    steadyElbow(arms[i], shoulder, hand, dt)
     reach(shoulder, hand, UPPER_ARM, FOREARM, aim, middle)
     bend.negate() // the inside of the elbow is the front of the arm
     hang(joints.upperArms[i], shoulder, middle, bend)

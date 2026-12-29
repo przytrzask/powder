@@ -171,13 +171,22 @@ function airPose(s: Skier, { spinVel, tuck, flipDir }: Motion): Pose {
   }
 }
 
+/** A grab; if the skier spins as well, the head turns from the ski to lead the spin. */
+function grabPose(kind: GrabKind, { spinVel }: Motion): Pose {
+  const pose = GRAB_POSE[kind]
+  const [pitch, yaw, roll] = pose.headTurn
+  const [, chest] = pose.torsoTurn
+  const lead = chest + 0.85 * Math.sign(spinVel)
+  return { ...pose, headTurn: [pitch, lerp(yaw, lead, clamp(Math.abs(spinVel) / 6, 0, 1)), roll] }
+}
+
 /** Seconds left of the moves that play once: legs snapping straight on takeoff, knees soaking up a landing. */
 type Moves = { takeoff: number; landing: number }
 
 export function poseTarget(s: Skier, { takeoff, landing }: Moves, motion: Motion): Pose {
   if (takeoff > 0) return carry({ crouch: -0.17, lean: -0.15, hands: [0.2, 0.08, 0.45], pole: 0.6 }) // full extension, arms drive up
   if (landing > 0) return carry({ crouch: 1, lean: 0.05, hands: [0.28, -0.25, 0.3], pole: 1.2 })
-  if (s.grabbing) return GRAB_POSE[s.grabbing]
+  if (s.grabbing) return grabPose(s.grabbing, motion)
   // Space held: sink lower as the pop loads, arms wind back ready to swing
   if (!s.airborne && s.pop > 0) return carry({ crouch: 0.25 + 0.7 * s.pop, lean: 0, hands: [0.15, -0.38, 0.2 - 0.45 * s.pop], pole: 1.25 })
   if (s.tuck) return carry({ crouch: 0.85, lean: 0.4, hands: [-0.12, -0.14, 0.33], pole: 1.5 }) // aero tuck: chest low, fists by the chin
