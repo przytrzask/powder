@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks a POWDER skier .glb has the parts the game animates, with vertex colours.
+// Checks a POWDER skier .glb has the parts the game animates, with vertex colours, within the triangle budget.
 // Usage: node inspect-glb.mjs public/models/skier-<name>.glb
 import { readFileSync } from 'node:fs'
 
@@ -15,6 +15,7 @@ const json = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)))
 
 const pair = (part) => [`${part}L`, `${part}R`]
 const REQUIRED = ['Pelvis', 'Torso', 'Head', ...['Thigh', 'Shin', 'Boot', 'UpperArm', 'Forearm', 'Ski', 'Pole'].flatMap(pair)]
+const TRIANGLE_BUDGET = 10_000 // per skier, SPEC.md
 const problems = []
 let total = 0
 
@@ -40,6 +41,7 @@ for (const name of REQUIRED) {
 }
 
 console.log(`${total} tris for the whole skier`)
+if (total > TRIANGLE_BUDGET) problems.push(`${total} tris is over the budget of ${TRIANGLE_BUDGET}`)
 if (problems.length) {
   console.error(`\nFAIL\n- ${problems.join('\n- ')}`)
   process.exit(1)

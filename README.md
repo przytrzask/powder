@@ -32,12 +32,12 @@ Clean tricks build a combo that banks after a couple of seconds of clean riding 
 
 ## Skier models
 
-Skiers are built in Blender by scripts, one per character — one mesh per animated part (pelvis, torso, head, and a left and right thigh, shin, boot, upper arm, forearm, ski and pole), each with its origin at the joint the game moves it around, flat colours as vertex colours. The game places the hips, feet, hands and head, and works out each knee and elbow (`src/scene/skierRig.ts`), so one leg can bend while the other stretches and a hand can hold a ski. Shared building blocks, joints and export are in `art/lowpoly.py`, so every character fits the same rig:
+Skiers are built in Blender by scripts, one per character — one mesh per animated part (pelvis, torso, head, and a left and right thigh, shin, boot, upper arm, forearm, ski and pole), each with its origin at the joint the game moves it around, flat colours as vertex colours. The game places the hips, feet, hands and head, and works out each knee and elbow (`src/scene/skierRig.ts`), so one leg can bend while the other stretches and a hand can hold a ski. Shared rounded shapes (legs, sleeves, boots, helmet, goggles, skis), joints and export are in `art/lowpoly.py`, so every character fits the same rig. Each skier may use up to 10,000 triangles:
 
 | Character                                              | Script                 | Model                             |
 | ------------------------------------------------------ | ---------------------- | --------------------------------- |
-| Charcoal jacket, tan pants, orange backpack (in game)  | `art/skier.py`         | `public/models/skier.glb`         |
-| Steel-blue jacket, black helmet, camo gaiter           | `art/skier_blue.py`    | `public/models/skier-blue.glb`    |
+| Charcoal jacket, tan pants, orange backpack with a mat | `art/skier.py`         | `public/models/skier.glb`         |
+| Quilted steel-blue jacket, black helmet, camo gaiter   | `art/skier_blue.py`    | `public/models/skier-blue.glb`    |
 | Ripstop shell, rust beanie, white sport glasses, beard | `art/skier_glasses.py` | `public/models/skier-glasses.glb` |
 
 ```sh

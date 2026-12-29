@@ -143,7 +143,6 @@ class Part:
 
         for i, (a, b) in enumerate(zip(rows, rows[1:])):
             for k in range(segments):
-                j = (k + 1) % segments
                 # segment k spans vertices k-1..k, so segment 0 is centred on the front
                 paint(bm.faces.new((a[k - 1], a[k], b[k], b[k - 1])), i, k)
         if caps:
@@ -154,13 +153,15 @@ class Part:
 
     def sweep(self, points, sizes, color, up=(0, 1, 0)):
         """Bar with a rectangular section along the path `points`; `sizes[i]` is the (width, height) of
-        the section at points[i], height measured along `up` (squared to the path), width across."""
+        the section at points[i], height measured along `up` (squared to the path), width across.
+        `up` may be a list, one per point, for a path that turns over (a strap across a shoulder)."""
         bm = self.bm
         pts = [Vector(p) for p in points]
+        ups = [Vector(u) for u in up] if isinstance(up, list) else [Vector(up)] * len(pts)
         rows = []
         for i, (p, (w, h)) in enumerate(zip(pts, sizes)):
             t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-            side = t.cross(Vector(up)).normalized()
+            side = t.cross(ups[i]).normalized()
             hv = side.cross(t).normalized()
             rows.append([bm.verts.new(p + side * (w / 2) * sx + hv * (h / 2) * sy) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
         faces = []
@@ -170,6 +171,11 @@ class Part:
                 faces.append(bm.faces.new((a[k], a[j], b[j], b[k])))
         faces += [bm.faces.new(list(reversed(rows[0]))), bm.faces.new(rows[-1])]
         self.paint(faces, color)
+
+    def close(self, color):
+        """Caps every open edge left by a cut, so the shells are closed and their normals face out."""
+        rims = [e for e in self.bm.edges if e.is_boundary]
+        self.paint(bmesh.ops.holes_fill(self.bm, edges=rims, sides=0)['faces'], color)
 
     def mesh(self, name, shift=(0, 0, 0)):
         """`shift` re-origins the part after authoring it in absolute game coordinates, e.g. Torso
@@ -187,61 +193,281 @@ class Part:
         return me
 
 
-# Parts every character shares in shape; only the colours change.
+# Rounded parts the characters share: the colours, the cut and a few details change. The builders that
+# take a Part add to it; the others return a finished mesh. A `color` may be a function wherever `loft`
+# or `Part.paint` takes one.
 
 
-def upper_arm(sleeve):
+def shin(s, pants, hem, panel=None):
+    """Lower leg of loose ski pants, bunched over the boot. `panel` colours the front below the knee."""
     p = Part()
-    p.box((0, -0.01, 0), (0.18, 0.14, 0.18), sleeve)  # shoulder
-    p.box((0, -0.15, 0), (0.14, 0.26, 0.14), sleeve, top=(1.1, 1.1))
-    p.sphere((0, -UPPER_ARM, 0), 0.076, sleeve, segments=6, rings=4)  # elbow, so the bend never opens a gap
+    x = LEG_X * s
+
+    def color(i, k, c):
+        return panel if panel and k in (11, 0, 1) and c.y > 0.4 else pants
+
+    p.loft([(0.255, 0.116, 0.143, x, 0.01), (0.285, 0.118, 0.145, x, 0.01)], hem, segments=12, power=2.4)
+    p.loft([(0.28, 0.115, 0.141, x, 0.01), (0.31, 0.119, 0.146, x, 0.01), (0.34, 0.108, 0.133, x, 0.007), (0.37, 0.113, 0.139, x, 0.007),
+            (0.405, 0.104, 0.127, x, 0.003), (0.49, 0.1, 0.12, x, 0)], color, segments=12, power=2.4)
+    return p.mesh('Shin', shift=(-x, -KNEE_Y, 0))
+
+
+def thigh(s, pants, panel=None, details=None):
+    """Upper leg with a round knee and hip centred on their joints, so the leg folds without opening a
+    gap. `details(p, x)` adds pockets and the like."""
+    p = Part()
+    x = LEG_X * s
+
+    def color(i, k, c):
+        return panel if panel and k in (11, 0, 1) and c.y < 0.56 else pants
+
+    p.sphere((x, KNEE_Y, 0.005), 0.112, (lambda c: panel if c.z > 0.055 and abs(c.x - x) < 0.075 else pants) if panel else pants,
+             segments=12, rings=8, scale=(0.92, 1, 1.07))
+    p.loft([(0.47, 0.102, 0.122, x, 0), (0.55, 0.109, 0.128, x, 0), (0.6, 0.106, 0.123, x, 0), (0.68, 0.113, 0.131, x, 0),
+            (HIP_Y, 0.115, 0.132, x, 0)], color, segments=12, power=2.4)
+    p.sphere((x, HIP_Y, 0), 0.115, pants, segments=12, rings=8, scale=(1, 1, 1.12))
+    if details:
+        details(p, x)
+    return p.mesh('Thigh', shift=(-x, -HIP_Y, 0))
+
+
+def pelvis(pants):
+    p = Part()
+    # tapered at the top, so it stays under the jacket when the hips tip
+    p.loft([(0.72, 0.235, 0.136), (0.79, 0.238, 0.138), (0.86, 0.18, 0.09)], pants, segments=12, power=3)
+    return p.mesh('Pelvis', shift=(0, -HIP_Y, 0))
+
+
+def boot(s, shell, shade, dark, tread, buckle, sole=None, heel=None):
+    """Buckled ski boot. The pants cuff covers everything above y ~0.28, so the detail sits low. `sole`
+    is a stripe round the bottom of the shell, `heel` the colour of the back of the cuff."""
+    p = Part()
+    x = LEG_X * s
+    p.box((x, 0.069, 0.03), (0.15, 0.014, 0.31), tread)
+    p.box((x, 0.088, 0.03), (0.16, 0.028, 0.32), sole or dark)
+    p.box((x, 0.092, 0.195), (0.12, 0.022, 0.03), dark)  # the lips the binding clamps
+    p.box((x, 0.094, -0.14), (0.12, 0.026, 0.03), dark)
+    # shell: a rounded toe box rising into the cuff
+    p.loft([(0.1, 0.08, 0.15, x, 0.03), (0.15, 0.08, 0.148, x, 0.025), (0.2, 0.078, 0.13, x, 0.005), (0.34, 0.085, 0.118, x, -0.02)],
+           shell, segments=12, power=2.6)
+    p.loft([(0.1, 0.076, 0.05, x, 0.13), (0.16, 0.07, 0.045, x, 0.125)], shade, segments=10, power=2.6)  # toe cap
+    p.box((x, 0.115, -0.12), (0.15, 0.05, 0.06), heel or shade)
+    if heel:
+        p.loft([(0.14, 0.062, 0.03, x, -0.113), (0.2, 0.066, 0.034, x, -0.112), (0.29, 0.062, 0.03, x, -0.118)], heel, segments=8, power=2.6)
+    # buckles across the instep, tilted to follow it
+    for y, z, tilt in ((0.165, 0.158, 0.75), (0.24, 0.128, 0.35)):
+        bx = x + 0.04 * s
+        p.box((bx, y, z), (0.066, 0.032, 0.03), dark, rot=(tilt, 0, 0))
+        p.box((bx, y + 0.008, z + 0.016), (0.044, 0.016, 0.012), buckle, rot=(tilt, 0, 0))
+        p.box((x - 0.03 * s, y - 0.004, z - 0.004), (0.06, 0.022, 0.022), shade, rot=(tilt, 0, 0))
+    p.cyl((x + 0.084 * s, 0.235, -0.035), 0.022, 0.012, buckle, segments=8, rot=(0, 0, math.pi / 2))  # cuff hinge
+    return p.mesh('Boot', shift=(-x, -ANKLE_Y, 0))
+
+
+# Jacket body: (y, half width, half depth), a superellipse of power JACKET_POWER.
+JACKET_POWER = 2.8
+JACKET_RINGS = [(0.72, 0.262, 0.16), (0.79, 0.264, 0.163), (0.93, 0.26, 0.164), (1.06, 0.264, 0.166), (1.2, 0.272, 0.165),
+                (1.26, 0.272, 0.162), (1.32, 0.262, 0.155), (1.37, 0.225, 0.145), (1.41, 0.16, 0.13)]
+# Shoulders: (x, centre height, half height, half depth) out from the collar, down over the shoulder
+# joint and the top of the sleeve, so the arm can turn under them.
+SHOULDER_RINGS = [(0.08, 1.39, 0.05, 0.14), (0.16, 1.372, 0.054, 0.148), (0.23, 1.346, 0.058, 0.146), (0.29, 1.318, 0.06, 0.13),
+                  (0.335, 1.298, 0.058, 0.105), (0.365, 1.29, 0.046, 0.08), (0.38, 1.288, 0.022, 0.042)]
+
+
+def ring_at(rings, y):
+    """A loft's ring at height y, between the given ones."""
+    for a, b in zip(rings, rings[1:]):
+        if a[0] <= y <= b[0] or b[0] <= y <= a[0]:
+            t = (y - a[0]) / (b[0] - a[0])
+            return (y, *(u + (v - u) * t for u, v in zip(a[1:], b[1:])))
+    raise ValueError(y)
+
+
+def jacket_z(x, y):
+    """Front of the jacket at (x, y), so trims sit on the fabric; the back is at minus this."""
+    _, rx, rz = ring_at(JACKET_RINGS, y)
+    return rz * max(0.0, 1 - abs(x / rx) ** JACKET_POWER) ** (1 / JACKET_POWER)
+
+
+def quilted(rings, seams, puff):
+    """Rings for a quilted loft: drawn in at each seam, puffed out between them. Every fourth step of the
+    loft (index % 4 == 0) is the thin seam itself, for a darker colour. `puff` may be a function of y."""
+    puff_at = puff if callable(puff) else lambda _: puff
+
+    def at(y, amount):
+        grow = amount * puff_at(y)
+        y, rx, rz, *rest = ring_at(rings, y)
+        return (y, rx + grow, rz + grow, *(rest or (0, 0)))
+
+    out = []
+    for a, b in zip(seams, seams[1:]):
+        h = b - a
+        thin = math.copysign(0.005, h)
+        out += [at(a, -0.5), at(a + thin, -0.5), at(a + h * 0.32, 1), at(a + h * 0.72, 1)]
+    return out + [at(seams[-1], -0.5)]
+
+
+def shoulders(p, color, grow=0.0):
+    for s in (-1, 1):
+        # lofted along x: the loft's own y runs along +x and its x offset is minus the height
+        p.loft([(x * s, hh + grow, hd + grow, -y, 0) for x, y, hh, hd in SHOULDER_RINGS], color, segments=12, power=2.2, rot=(0, 0, -math.pi / 2))
+
+
+def collar(p, color, lining):
+    """Funnel collar round the neck, with a rolled lip."""
+    p.loft([(1.36, 0.165, 0.15, 0, -0.005), (1.41, 0.155, 0.15, 0, 0.0), (1.448, 0.156, 0.152, 0, 0.006)], color, segments=16, power=2.4)
+    p.loft([(1.442, 0.16, 0.156, 0, 0.006), (1.456, 0.158, 0.154, 0, 0.006)], lining, segments=16, power=2.4)
+
+
+UPPER_SLEEVE = [(0.0, 0.07, 0.072), (-0.1, 0.066, 0.068), (-UPPER_ARM, 0.06, 0.062)]
+FORE_SLEEVE = [(0.0, 0.06, 0.062), (-0.2, 0.057, 0.059), (-0.245, 0.062, 0.064)]
+
+
+def upper_arm(sleeve, seam=None, puff=0.0):
+    """Sleeve down to the elbow. Round at both joints, so it stays closed however the arm turns. With a
+    `seam` colour the sleeve is quilted, `puff` metres thicker."""
+    p = Part()
+    p.sphere((0, 0, 0), 0.07 + puff, sleeve, segments=12, rings=8, scale=(1, 1, 1.03))
+    if seam:
+        p.loft(quilted(UPPER_SLEEVE, (-0.05, -0.165, -UPPER_ARM), puff), lambda i, k, c: seam if i % 4 == 0 else sleeve, segments=12, power=2.2)
+    else:
+        # a few soft folds, so the sleeve catches light along its length
+        p.loft([(0.0, 0.07, 0.072), (-0.09, 0.067, 0.069), (-0.15, 0.069, 0.071), (-0.19, 0.062, 0.064), (-0.235, 0.066, 0.068), (-UPPER_ARM, 0.06, 0.062)],
+               sleeve, segments=12, power=2.2)
+    p.sphere((0, -UPPER_ARM, 0), 0.0615 + puff * 0.7, sleeve, segments=12, rings=8)
     return p.mesh('UpperArm')
 
 
-def forearm(sleeve, cuff, glove, glove_accent=None):
+def forearm(sleeve, cuff, glove, panel, strap, seam=None, puff=0.0):
+    """Sleeve from the elbow, cuff and glove: `panel` is the padded back of the hand, `strap` the wrist strap."""
     p = Part()
-    p.box((0, -0.13, 0), (0.128, 0.26, 0.128), sleeve, top=(1.08, 1.08))
-    p.box((0, -0.25, 0), (0.155, 0.05, 0.155), cuff)
-    p.box((0, -0.33, 0.01), (0.12, 0.12, 0.13), glove)
-    if glove_accent:
-        p.box((0, -0.31, 0.075), (0.1, 0.05, 0.02), glove_accent)
+    if seam:
+        p.loft(quilted(FORE_SLEEVE, (0.0, -0.12, -0.24), puff), lambda i, k, c: seam if i % 4 == 0 else sleeve, segments=12, power=2.2)
+    else:
+        p.loft([(0.0, 0.06, 0.062), (-0.05, 0.063, 0.065), (-0.1, 0.057, 0.059), (-0.15, 0.061, 0.063), (-0.2, 0.057, 0.059), (-0.245, 0.062, 0.064)],
+               sleeve, segments=12, power=2.2)
+    p.loft([(-0.232, 0.064 + puff * 0.5, 0.066 + puff * 0.5), (-0.282, 0.071, 0.073, 0, 0.004)], cuff, segments=12, power=2.2)
+    # below the cuff there is only the glove, closed round the grip
+    g = -FOREARM
+    p.loft([(g + 0.078, 0.055, 0.058, 0, 0.002), (g + 0.018, 0.062, 0.066, 0, 0.006)], strap, segments=10)
+    p.loft([(g + 0.03, 0.056, 0.062, 0, 0.01), (g - 0.002, 0.06, 0.068, 0, 0.012), (g - 0.052, 0.058, 0.066, 0, 0.014),
+            (g - 0.092, 0.052, 0.06, 0, 0.012), (g - 0.107, 0.04, 0.046, 0, 0.01)],
+           lambda i, k, c: panel if k in (3, 9) and i < 3 else glove, segments=12, power=2.6)
+    p.loft([(g + 0.013, 0.044, 0.008, 0, 0.074), (g - 0.042, 0.046, 0.008, 0, 0.078)], panel, segments=8, power=3)  # padded back
+    p.sweep([(-0.05, g - 0.057, 0.075), (0, g - 0.06, 0.08), (0.05, g - 0.057, 0.075)], [(0.012, 0.014)] * 3, panel)  # knuckles
+    p.loft([(-0.0, 0.017, 0.019), (-0.055, 0.016, 0.018), (-0.07, 0.011, 0.012)], glove, segments=8, center=(0, g + 0.018, 0.075), rot=(0.5, 0, 0))  # thumb
     return p.mesh('Forearm')
 
 
+# Head and headgear.
+HEAD = (0, 1.6, 0)
+HEAD_R = (0.138, 0.18, 0.16)  # half width, half height, half depth
+HELMET = (0, 1.622, -0.012)
+
+
+def head_shape(p, color, segments=16, rings=12):
+    """Face and back of the head: narrower towards the chin, flat in front. `color` as for Part.paint."""
+    hx, hy, hz = HEAD_R
+
+    def shape(v):
+        x, y, z = v
+        if y < 0.15 * hy:
+            x *= 1 - 0.24 * min(1, (0.15 - y / hy) / 1.1)
+        if z > 0.4 * hz:
+            z = hz * (0.4 + (z / hz - 0.4) * 0.72)
+        return x, y, z
+
+    p.sphere(HEAD, 1.0, color, segments=segments, rings=rings, scale=HEAD_R, deform=shape)
+
+
+def helmet(p, shell, trim, vent, size=(0.186, 0.196, 0.208), edge=((0, 1.6, 0), (0, 1, -0.36))):
+    """Hard shell cut at the plane `edge` (higher over the goggles than at the nape), with a rolled rim and vents."""
+    grown = tuple(r + 0.006 for r in size)
+    p.sphere(HELMET, 1.0, shell, segments=24, rings=16, scale=size, cut=edge)
+    (_, y, _), (nx, ny, nz) = edge
+    p.sphere(HELMET, 1.0, trim, segments=24, rings=16, scale=grown, cuts=(edge, ((0, y + 0.02, 0), (-nx, -ny, -nz))))
+    p.close(trim)
+    # three rows of vents running front to back over the crown
+    for x, angles in ((-0.075, (-0.35, 0.35)), (0, (-0.6, 0, 0.6)), (0.075, (-0.35, 0.35))):
+        for a in angles:
+            r = math.sqrt(1 - (x / size[0]) ** 2)
+            p.box((x, HELMET[1] + size[1] * r * math.cos(a), HELMET[2] + size[2] * r * math.sin(a)), (0.022, 0.006, 0.07), vent,
+                  rot=(a, 0, -math.asin(x / size[0]) * 0.9))
+
+
+def goggles(p, frame, lens, shine, strap, size=(0.186, 0.196, 0.208), y=1.612):
+    """Wide goggles wrapped round the face, and their strap round the back of the helmet."""
+    band = tuple(r + 0.009 for r in size)
+    p.sphere(HELMET, 1.0, strap, segments=24, rings=16, scale=band,
+             cuts=(((0, y - 0.004, 0), (0, 1, 0.12)), ((0, y + 0.042, 0), (0, -1, -0.12)), ((0, 0, 0.12), (0, 0, -1))))
+    p.close(strap)
+
+    def slab(half_w, half_h, back, front, color, cols=10, rows=3):
+        """Rounded shield bent round a cylinder in front of the eyes, notched over the nose."""
+        radius, axis = 0.215, -0.025
+        grid = {}
+        for side, d in ((0, front), (1, back)):
+            for i in range(cols + 1):
+                u = 2 * i / cols - 1
+                h = half_h * max(0.45, (1 - abs(u) ** 3.2) ** (1 / 3.2))
+                notch = 0.024 * max(0, 1 - abs(u) / 0.28)
+                for j in range(rows + 1):
+                    v = -h + notch + (2 * h - notch) * j / rows
+                    a = u * half_w / radius
+                    grid[side, i, j] = p.bm.verts.new(((radius + d) * math.sin(a), y + v, axis + (radius + d) * math.cos(a)))
+        for i in range(cols):
+            for j in range(rows):
+                f = p.bm.faces.new([grid[0, i, j], grid[0, i + 1, j], grid[0, i + 1, j + 1], grid[0, i, j + 1]])
+                p.paint([f], color(i, j) if callable(color) else color)
+                f = p.bm.faces.new([grid[1, i, j], grid[1, i, j + 1], grid[1, i + 1, j + 1], grid[1, i + 1, j]])
+                p.paint([f], color(i, j) if callable(color) else color)
+        edge = [(i, 0) for i in range(cols)] + [(cols, j) for j in range(rows)] + [(i, rows) for i in range(cols, 0, -1)] + [(0, j) for j in range(rows, 0, -1)]
+        for a, b in zip(edge, edge[1:] + edge[:1]):
+            p.paint([p.bm.faces.new([grid[0, *a], grid[1, *a], grid[1, *b], grid[0, *b]])], color(0, 0) if callable(color) else color)
+
+    slab(0.168, 0.058, -0.06, 0.02, frame)
+    slab(0.146, 0.043, 0.0, 0.027, lambda i, j: shine if j == 2 or (j == 1 and i in (6, 7)) else lens)
+
+
 def pole(shaft, grip, basket, tip):
+    """The grip stays in the glove; the basket ends at the ankles, not below the skis."""
     p = Part()
-    p.cyl((0, -0.03, 0), 0.016, 1.14, shaft)
-    p.cyl((0, 0.53, 0), 0.028, 0.14, grip, radius_top=0.025)
-    p.cyl((0, -0.5, 0), 0.065, 0.012, basket)
-    p.cyl((0, -0.58, 0), 0.004, 0.04, tip, radius_top=0.016)
+    p.cyl((0, 0.05, 0), 0.016, 0.94, shaft, segments=8)
+    p.cyl((0, 0.51, 0), 0.026, 0.12, grip, segments=8, radius_top=0.02)  # short enough to stay inside the glove
+    p.cyl((0, -0.35, 0), 0.05, 0.014, basket, segments=10, radius_top=0.036)
+    p.cyl((0, -0.44, 0), 0.004, 0.04, tip, radius_top=0.016)
     return p.mesh('Pole')
 
 
-def ski(base, side, top_edge, top_center, binding, heel_accent=None):
-    """Lofted along z: flat base, tail kicked up a little, tip bent up; top in three strips."""
+def ski(base, side, top, binding, heel_accent=None, shovel=0.007):
+    """Rounded tip and tail; `shovel` is how much wider (each side) the tip is than the waist; the tail stays narrow, clear of a pole held beside it. `top(z, k)` is the colour of the top sheet at z (-0.9 tail
+    to 0.9 tip), k 0, 1 or 2 across it (1 the wide middle strip)."""
     p = Part()
     bm = p.bm
-    w, t, e = 0.13, 0.045, 0.03
-    sections = [(-0.9, 0.03), (-0.82, 0), (0.6, 0), (0.72, 0.02), (0.82, 0.06), (0.9, 0.1)]
-    xs = [-w / 2, -w / 2 + e, w / 2 - e, w / 2]
+    length, thick, across = 0.9, 0.045, (1, 0.52, -0.52, -1)
+    zs = [-0.9, -0.885, -0.86, -0.82, -0.74, -0.6, -0.45, -0.3, -0.1, 0.1, 0.3, 0.45, 0.55, 0.62, 0.68, 0.74, 0.79, 0.83, 0.86, 0.885, 0.9]
     rings = []
-    for z, lift in sections:
-        lo, hi = lift - t / 2, lift + t / 2
-        # bottom-left, bottom-right, then the top from right to left
-        pts = [(xs[0], lo), (xs[3], lo), (xs[3], hi), (xs[2], hi), (xs[1], hi), (xs[0], hi)]
-        rings.append([bm.verts.new((x, y, z)) for x, y in pts])
-    # colour of each side of the cross-section: base, right, top strips, left
-    side_colors = [base, side, top_edge, top_center, top_edge, side]
-    for a, b in zip(rings, rings[1:]):
-        for i, color in enumerate(side_colors):
-            j = (i + 1) % 6
-            p.paint([bm.faces.new((a[i], a[j], b[j], b[i]))], color)
+    for z in zs:
+        a = abs(z)
+        w = 0.06 + (shovel if z > 0 else min(shovel, 0.007)) * min(1, a / 0.7) ** 2
+        if a > 0.74:
+            w *= max(0.3, math.sqrt(1 - ((a - 0.74) / (length - 0.733)) ** 2))
+        lift = 0.1 * max(0, (z - 0.58) / 0.32) ** 1.7 if z > 0 else 0.03 * max(0, (a - 0.76) / 0.14) ** 1.5
+        t = thick * (0.65 if a > 0.86 else 0.85 if a > 0.74 else 1)
+        lo, hi = lift - thick / 2, lift - thick / 2 + t
+        rings.append([bm.verts.new((x, y, z)) for x, y in [(-w, lo), (w, lo)] + [(w * c, hi) for c in across]])
+    for i, (a, b) in enumerate(zip(rings, rings[1:])):
+        z = (zs[i] + zs[i + 1]) / 2
+        for j in range(6):
+            color = base if j == 0 else top(z, j - 2) if 2 <= j <= 4 else side
+            p.paint([bm.faces.new((a[j], a[(j + 1) % 6], b[(j + 1) % 6], b[j]))], color)
     p.paint([bm.faces.new(list(reversed(rings[0]))), bm.faces.new(rings[-1])], side)
     # bindings in front of and behind the boot
-    p.box((0, 0.045, 0.11), (0.09, 0.05, 0.07), binding)
-    p.box((0, 0.05, -0.26), (0.09, 0.06, 0.08), binding)
-    if heel_accent:
-        p.box((0, 0.083, -0.26), (0.092, 0.012, 0.082), heel_accent)
+    p.box((0, 0.034, 0.12), (0.085, 0.028, 0.11), binding)
+    p.box((0, 0.056, 0.112), (0.07, 0.03, 0.06), binding, top=(0.8, 0.6))
+    p.box((0, 0.034, -0.25), (0.085, 0.028, 0.12), binding)
+    p.box((0, 0.062, -0.255), (0.075, 0.04, 0.075), binding, top=(0.85, 0.7))
+    p.box((0, 0.082, -0.285), (0.045, 0.012, 0.07), heel_accent or binding, rot=(0.25, 0, 0))  # heel lever
     return p.mesh('Ski')
 
 
@@ -295,12 +521,6 @@ def _render_previews(name):
         cam.rotation_euler = (target - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
         scene.render.filepath = os.path.join(HERE, f'preview-{name}-{label}.png')
         bpy.ops.render.render(write_still=True)
-
-
-def leg_joints(p, x, color):
-    """Round knee cap and hip centred on their joints, so the leg can fold without opening a gap."""
-    p.sphere((x, KNEE_Y, 0.005), 0.112, color, segments=6, rings=4, scale=(0.9, 1, 1.05))
-    p.sphere((x, HIP_Y, 0), 0.115, color, segments=6, rings=4)
 
 
 def build_character(name, *, boot, shin, thigh, pelvis, torso, head, upper_arm, forearm, pole, ski):
