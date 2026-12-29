@@ -9,7 +9,7 @@ import { advance, poseOf } from '../game/loop'
 import { attachAutoPause, pauseRun } from '../game/pause'
 import { record } from '../game/replay'
 import { drawPose, runtime } from '../game/runtime'
-import { assistTarget, type Input, mainGrab, type Skier as SkierState, stepSim, timeBonus, type SimEvent } from '../game/sim'
+import { assistTarget, type Input, mainGrab, multiplier, type Skier as SkierState, stepSim, timeBonus, type SimEvent } from '../game/sim'
 import { sendPhase, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
 import { judgeLanding } from '../game/tricks'
@@ -23,6 +23,12 @@ let shake = 0
 function puffAtSkier(count: number, power: number) {
   const s = runtime.sim.skier
   spawnPuff(s.x, terrainHeight(s.x, s.z), s.z, count, power, Math.sin(s.heading) * s.speed * 0.3, Math.cos(s.heading) * s.speed * 0.3)
+}
+
+/** What a landed trick paid, and why when that is less than its full worth. */
+function trickPay({ points, share, from, multiplier: times }: Extract<SimEvent, { type: 'trick' }>) {
+  if (share === 0) return from === 'usedKicker' ? 'no points: kicker already used' : 'no points until a new kicker'
+  return `+${points}${share < 1 ? ` (hop pays ${share * 100}%)` : ''}${times > 1 ? `  ×${times}` : ''}`
 }
 
 function handle(events: SimEvent[]) {
@@ -47,8 +53,8 @@ function handle(events: SimEvent[]) {
         puffAtSkier(10, 0.4)
         break
       case 'trick':
-        play('trick')
-        game.pushToast({ text: e.name, sub: `+${e.points}${e.combo > 1 ? `  ×${e.combo}` : ''}`, tone: 'trick' })
+        if (e.share > 0) play('trick')
+        game.pushToast({ text: e.name, sub: trickPay(e), tone: 'trick' })
         break
       case 'bank':
         play('bank')
@@ -139,7 +145,7 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
         const c = sim.combo
         useGame.setState({
           hud: { time: sim.time, distance: Math.min(s.z, sim.course.length), speed: s.speed * 3.6, style: sim.style },
-          combo: c.count > 0 ? { tricks: [...c.tricks], base: c.base, count: c.count } : null,
+          combo: c.tricks.length > 0 ? { tricks: [...c.tricks], base: c.base, multiplier: multiplier(c) } : null,
           air: s.airborne ? airReadout(s) : null,
         })
       }

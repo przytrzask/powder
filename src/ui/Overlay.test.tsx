@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 
+import { SCORE } from '../game/config'
 import { Overlay } from './Overlay'
 
 // the real one puts a dev handle on `window`, which Node doesn't have
@@ -8,6 +9,10 @@ vi.mock(import('../game/runtime'), () => ({ startRun: vi.fn<() => void>() }))
 
 it('tells players to let go of a grab before landing', () => {
   expect(renderToStaticMarkup(<Overlay />)).toContain('let go of a grab before you land')
+})
+
+it('tells players that kickers raise the multiplier, up to its maximum, and hops fade', () => {
+  expect(renderToStaticMarkup(<Overlay />)).toContain(`new kickers raise the combo (up to ×${SCORE.maxMultiplier}), flat-snow tricks fade`)
 })
 
 it('tells screen readers which skier and camera are selected', () => {

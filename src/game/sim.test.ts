@@ -100,7 +100,7 @@ describe('stepSim', () => {
   it.each(['grab', 'mute', 'tail'] as const)('holding %s through the landing crashes', (key) => {
     const { sim, outcomes } = grabHop(key, 1)
     expect(outcomes).toEqual([{ type: 'crash', reason: "Didn't let go", lost: 0 }])
-    expect(sim.combo.count).toBe(0)
+    expect(sim.combo.tricks).toEqual([])
   })
 
   it('letting go of a grab within the grace period lands clean, worth what it was at touchdown', () => {
@@ -126,7 +126,7 @@ describe('stepSim', () => {
 
   it('a held grab loses the pot, which cannot bank during the grace period', () => {
     const sim = createSim(emptyCourse())
-    sim.combo = { base: 500, count: 2, tricks: ['360', 'Backflip'], bankIn: DT * 3 }
+    sim.combo = { base: 500, kickers: 2, tricks: ['360', 'Backflip'], bankIn: DT * 3 }
     const events = run(sim, 2, (t) => ({ jump: t === 0, grab: true }))
     expect(events.find((e) => e.type === 'crash')).toMatchObject({ reason: "Didn't let go", lost: 1000 })
     expect(events.some((e) => e.type === 'bank')).toBe(false)
@@ -201,10 +201,10 @@ describe('stepSim', () => {
   it('crash wipes the unbanked combo and cuts speed', () => {
     const sim = createSim(emptyCourse({ obstacles: [{ kind: 'tree', x: 0, z: 20, r: 0.7, h: 5, scale: 1, rot: 0 }] }))
     sim.skier.speed = 15
-    sim.combo = { base: 500, count: 2, tricks: ['360', 'Backflip'], bankIn: 99 }
+    sim.combo = { base: 500, kickers: 2, tricks: ['360', 'Backflip'], bankIn: 99 }
     const events = run(sim, 1.5)
     expect(events.find((e) => e.type === 'crash')).toMatchObject({ lost: 1000 })
-    expect(sim.combo.count).toBe(0)
+    expect(sim.combo.tricks).toEqual([])
     expect(sim.style).toBe(0)
     expect(sim.skier.speed).toBeLessThan(15 * PHYS.crashSpeedFactor + 1)
   })
@@ -226,7 +226,7 @@ describe('stepSim', () => {
       run(sim, 5, () => {
         if (sim.skier.airborne) air = Math.max(air, sim.skier.airTime)
         const p = (sim.skier.z - 27.5) / 5
-        return { jumpHeld: releaseAt !== null && !sim.skier.airborne && sim.skier.onRamp && p < releaseAt }
+        return { jumpHeld: releaseAt !== null && !sim.skier.airborne && sim.skier.onRamp !== null && p < releaseAt }
       })
       return air
     }
@@ -244,7 +244,7 @@ describe('stepSim', () => {
     const events = run(sim, 5, () => {
       const p = (sim.skier.z - 27.5) / 5
       if (sim.skier.airborne && launchedAt < 0) launchedAt = p
-      return { jumpHeld: !sim.skier.airborne && sim.skier.onRamp && p < 0.4 }
+      return { jumpHeld: !sim.skier.airborne && sim.skier.onRamp !== null && p < 0.4 }
     })
     expect(events.find((e) => e.type === 'jump')).toEqual({ type: 'jump', big: true })
     expect(events.some((e) => e.type === 'pop')).toBe(true)
@@ -313,5 +313,100 @@ describe('stepSim', () => {
     expect(events.filter((e) => e.type === 'gate')).toHaveLength(1)
     expect(events.at(-1)).toEqual({ type: 'finish' })
     expect(sim.style).toBe(SCORE.gate)
+  })
+
+  describe('what tricks pay', () => {
+    const kicker = (z: number) => ({ x: 0, z, w: 4.5, l: 5, h: 1.3 })
+
+    /** Rides down the middle doing a 360 on every jump; `hop` says when to tap Space on the snow. */
+    function ride360(course: Course, seconds: number, hop: (sim: ReturnType<typeof createSim>) => boolean) {
+      const sim = createSim(course)
+      sim.skier.speed = 12
+      const events = run(sim, seconds, () => {
+        const s = sim.skier
+        return s.airborne ? { right: s.airTime < 0.5 } : { jump: s.onRamp === null && hop(sim) }
+      })
+      return { sim, events, tricks: events.filter((e) => e.type === 'trick') }
+    }
+
+    it('hops fade to nothing, and one that pays nothing does not hold up the bank', () => {
+      const { events, tricks, sim } = ride360(emptyCourse(), 12, () => true)
+      expect(tricks.length).toBeGreaterThan(5)
+      expect(tricks.map((e) => e.points)).toEqual([250, 125, 63, ...tricks.slice(3).map(() => 0)])
+      expect(tricks.every((e) => e.multiplier === 1)).toBe(true)
+      expect(events.filter((e) => e.type === 'bank')).toEqual([{ type: 'bank', points: 438 }])
+      expect(sim.combo.tricks).toEqual([])
+    })
+
+    it('plain hops do not hold up the bank either', () => {
+      const sim = createSim(emptyCourse())
+      sim.combo = { base: 500, kickers: 2, tricks: ['360', 'Backflip'], bankIn: SCORE.bankDelay }
+      let bankedAt = Infinity
+      const events: SimEvent[] = []
+      for (let t = 0; t < 6 && bankedAt === Infinity; t += DT) {
+        events.push(...stepSim(sim, { ...idle, jump: true }, DT))
+        if (events.some((e) => e.type === 'bank')) bankedAt = t
+      }
+      // on the first landing after the delay
+      expect(bankedAt).toBeGreaterThanOrEqual(SCORE.bankDelay - DT)
+      expect(bankedAt).toBeLessThan(SCORE.bankDelay + 1)
+      expect(sim.style).toBe(1000)
+    })
+
+    it('nor do unpaid grabs let go in the same step as the next takeoff', () => {
+      const sim = createSim(emptyCourse())
+      sim.hops = SCORE.hopShares.length
+      sim.combo = { base: 500, kickers: 2, tricks: ['360', 'Backflip'], bankIn: SCORE.bankDelay }
+      const events: SimEvent[] = []
+      // hold the grab and Space through the landing, let go of both a moment later, press again in the air
+      let onSnow = 0
+      for (let t = 0; t < 6; t += DT) {
+        onSnow = sim.skier.airborne ? 0 : onSnow + 1
+        const holding = onSnow < 5
+        events.push(
+          ...stepSim(sim, { ...idle, jumpHeld: holding, grab: sim.skier.airborne || (holding && sim.skier.lateGrab !== null) }, DT),
+        )
+      }
+      expect(events.filter((e) => e.type === 'crash')).toEqual([])
+      expect(events.filter((e) => e.type === 'jump').length).toBeGreaterThan(4)
+      expect(events.filter((e) => e.type === 'bank')).toEqual([{ type: 'bank', points: 1000 }])
+    })
+
+    it('a new kicker raises the multiplier and makes hops fresh again', () => {
+      const { tricks } = ride360(emptyCourse({ ramps: [kicker(80), kicker(160)] }), 22, (sim) => {
+        const next = sim.course.ramps.find((r) => r.z > sim.skier.z)
+        return !next || next.z - sim.skier.z > 25
+      })
+      const kickers = tricks.flatMap((e, i) => (e.from === 'kicker' ? [i] : []))
+      expect(kickers).toHaveLength(2)
+      expect(kickers.map((i) => tricks[i]?.multiplier)).toEqual([1, 2])
+      for (const i of kickers) {
+        expect(tricks[i]).toMatchObject({ share: 1, points: 250 })
+        expect(tricks[i + 1]).toMatchObject({ from: 'snow', share: 1 })
+      }
+      expect(tricks[(kickers[1] ?? 0) + 1]).toMatchObject({ multiplier: 2 })
+    })
+
+    it('the multiplier stops at its maximum', () => {
+      const ramps = Array.from({ length: 10 }, (_, i) => kicker(30 + i * 45))
+      const { tricks } = ride360(emptyCourse({ ramps }), 50, () => false)
+      expect(tricks.map((e) => e.multiplier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 8, 8])
+      expect(tricks.at(-1)?.pot).toBe(2500 * SCORE.maxMultiplier)
+    })
+
+    it('neither banking nor crashing makes hops fresh again', () => {
+      const sim = createSim(emptyCourse())
+      const hop = () => run(sim, 1.2, (t) => ({ jump: t === 0, right: sim.skier.airborne && sim.skier.airTime < 0.5 }))
+      const pays = (events: SimEvent[]) => events.find((e) => e.type === 'trick')?.share
+      expect(pays(hop())).toBe(1)
+      run(sim, 3)
+      expect(sim.style).toBe(250)
+      expect(pays(hop())).toBe(0.5)
+      const fall = run(sim, 2, (t) => ({ jump: t === 0, grab: true }))
+      expect(fall.some((e) => e.type === 'crash')).toBe(true)
+      run(sim, 3)
+      expect(pays(hop())).toBe(0.25)
+      expect(pays(hop())).toBe(0)
+    })
   })
 })

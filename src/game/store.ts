@@ -7,7 +7,7 @@ import { type Phase, type PhaseEvent, phaseMachine } from './phases'
 export type { Phase } from './phases'
 
 export type Hud = { time: number; distance: number; speed: number; style: number }
-export type ComboHud = { tricks: string[]; base: number; count: number } | null
+export type ComboHud = { tricks: string[]; base: number; multiplier: number } | null
 export type Toast = { id: number; text: string; sub?: string; tone: 'trick' | 'bank' | 'crash' | 'gate' }
 export type Results = { time: number; style: number; bonus: number; total: number; best: number; newBest: boolean }
 
@@ -82,8 +82,9 @@ type State = {
 }
 
 let toastId = 0
-// per course length, so a longer map doesn't compete with old scores
-const BEST_KEY = `powder.best.${COURSE.length}`
+// per course length, so a longer map doesn't compete with old scores. Raise the version when the scoring rules change:
+// v2 stopped endless hopping, whose scores would otherwise stand as unbeatable records.
+const BEST_KEY = `powder.best.v2.${COURSE.length}`
 
 /** The game's phase machine (menu → playing ↔ paused → finished). Only `sendPhase` changes the phase. */
 export const phaseActor = createActor(phaseMachine).start()

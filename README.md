@@ -29,6 +29,8 @@ Press Space on a kicker to pop — the closer to the lip, the higher. Kickers co
 A quick ←/→ twist (~90°) that you let swing back is a Shifty.
 Let go of a grab before you land, or you crash (0.1 s late is forgiven).
 Clean tricks build a combo that banks after a couple of seconds of clean riding — crash and it's gone.
+Each new kicker raises the combo's multiplier, up to ×8; a kicker counts once per run.
+Tricks off flat snow keep a combo going but don't raise it, and pay full, half, a quarter, then nothing until you land one off a new kicker.
 
 ## Skier models
 
