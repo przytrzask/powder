@@ -107,7 +107,7 @@ def build_head():
     # head wrapped in a camo gaiter up to the goggles, down into the collar
     lowpoly.head_shape(p, camo, segments=20, rings=16)
     p.loft([(1.4, 0.105, 0.11), (1.44, 0.108, 0.118, 0, 0.004), (1.475, 0.102, 0.116, 0, 0.008), (1.515, 0.07, 0.085, 0, 0.008)],
-           lambda i, k, c: camo(c), segments=16)
+           lambda i, k, c: GAITER_DARK if i == 2 else camo(c), segments=16)  # the fold under the chin is in shadow
     y = HEAD[1]
     p.loft([(y - 0.0, 0.016, 0.014, 0, 0.13), (y - 0.045, 0.026, 0.024, 0, 0.142), (y - 0.085, 0.03, 0.016, 0, 0.138)], GAITER, segments=8)  # nose under it
     # full helmet, down over the ears, with a peak over the goggles
