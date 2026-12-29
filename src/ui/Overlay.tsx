@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { SCORE } from '../game/config'
 import { startRun } from '../game/runtime'
 import { CAMERA_MODES, CHARACTERS, type Option, sendPhase, useGame } from '../game/store'
 import { attachMenuKeys } from './menuKeys'
@@ -106,7 +107,7 @@ function Combo() {
     <div className="combo">
       <div className="combo-tricks">{combo.tricks.join(' + ')}</div>
       <div className="combo-pot">
-        {combo.base} <span>× {combo.count}</span>
+        {combo.base} <span>× {combo.multiplier}</span>
       </div>
     </div>
   )
@@ -143,6 +144,7 @@ const CONTROLS: [string, string][] = [
   ['', 'let go of a grab before you land, or you crash'],
   ['', 'quick ←/→ tap in air and let go: shifty'],
   ['', 'let go of ←→ / ↑↓ and the rotation finishes itself'],
+  ['', `new kickers raise the combo (up to ×${SCORE.maxMultiplier}), flat-snow tricks fade`],
   ['C', 'switch camera'],
   ['Esc', 'pause'],
 ]

@@ -53,6 +53,12 @@ describe('saved settings and best score', () => {
   })
 })
 
+it('does not compare with a best score from before hopping was limited', async () => {
+  const { useGame } = await freshStore({ getItem: (key) => (key === 'powder.best.1400' ? '999999' : null), setItem: () => {} })
+  useGame.getState().finish(result)
+  expect(useGame.getState().results).toMatchObject({ best: 1500, newBest: true })
+})
+
 describe('phase mirror', () => {
   it('zustand follows the phase actor, and refused events change nothing', async () => {
     const { useGame, sendPhase } = await freshStore({ getItem: () => null, setItem: () => {} })

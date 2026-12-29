@@ -1,5 +1,5 @@
 import { COURSE, PHYS, SCORE } from './config'
-import { bucketObstacles, type Course, type Obstacle } from './course'
+import { bucketObstacles, type Course, type Obstacle, type Ramp } from './course'
 import { createTerrain } from './terrain'
 import { type GrabKind, judgeLanding, type Landing } from './tricks'
 
@@ -32,7 +32,8 @@ export type SimEvent =
   | { type: 'jump'; big: boolean }
   | { type: 'pop' }
   | { type: 'land' }
-  | { type: 'trick'; name: string; points: number; combo: number; pot: number }
+  /** `share` is the part of the trick's worth it paid (see `payShare`), `points` what that came to */
+  | { type: 'trick'; name: string; points: number; share: number; from: Takeoff; multiplier: number; pot: number }
   | { type: 'bank'; points: number }
   | { type: 'crash'; reason: string; lost: number }
   | { type: 'gate' }
@@ -41,7 +42,15 @@ export type SimEvent =
 
 type CleanLanding = Extract<Landing, { clean: true }>
 
-export type Combo = { base: number; count: number; tricks: string[]; bankIn: number }
+/** Where a jump started: a kicker's first jump of the run, any later jump off that kicker, or flat snow. */
+export type Takeoff = 'kicker' | 'usedKicker' | 'snow'
+
+export type Combo = { base: number; kickers: number; tricks: string[]; bankIn: number }
+
+export const multiplier = (c: Combo) => Math.min(SCORE.maxMultiplier, Math.max(1, c.kickers))
+
+/** What the combo would bank now. */
+export const potOf = (c: Combo) => c.base * multiplier(c)
 
 export type Skier = {
   x: number
@@ -68,7 +77,10 @@ export type Skier = {
   recoverT: number
   /** which way the body spins while sliding in a wipeout */
   tumbleDir: number
-  onRamp: boolean
+  /** the kicker being ridden up */
+  onRamp: Ramp | null
+  /** where the current (or last) jump started */
+  takeoff: Takeoff
   /** 0..1 pop loaded by holding Space on the snow (knees bend); fired on release, or at the lip */
   pop: number
   /** set right after launching off a ramp; allows a slightly late pop */
@@ -86,6 +98,10 @@ export type Sim = {
   time: number
   style: number
   combo: Combo
+  /** kickers jumped off this run: each pays once */
+  usedKickers: Set<Ramp>
+  /** paid hops landed since the last trick off a new kicker; banking or crashing doesn't reset it */
+  hops: number
   /** passed the finish line: clock stopped, skier brakes to a halt in the run-out */
   crossed: boolean
   /** seconds since crossing */
@@ -102,7 +118,7 @@ export function mainGrab(times: Record<GrabKind, number>): GrabKind {
   return best
 }
 
-const emptyCombo = (): Combo => ({ base: 0, count: 0, tricks: [], bankIn: 0 })
+const emptyCombo = (): Combo => ({ base: 0, kickers: 0, tricks: [], bankIn: 0 })
 
 export function createSim(course: Course): Sim {
   return {
@@ -129,7 +145,8 @@ export function createSim(course: Course): Sim {
       crashT: 0,
       recoverT: 0,
       tumbleDir: 1,
-      onRamp: false,
+      onRamp: null,
+      takeoff: 'snow',
       pop: 0,
       rampLaunch: false,
       lateGrab: null,
@@ -137,6 +154,8 @@ export function createSim(course: Course): Sim {
     time: 0,
     style: 0,
     combo: emptyCombo(),
+    usedKickers: new Set(),
+    hops: 0,
     crossed: false,
     finishWait: 0,
     finished: false,
@@ -148,14 +167,14 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 function crash(sim: Sim, reason: string, events: SimEvent[], tumbleDir = Math.sign(sim.skier.heading) || 1) {
   const s = sim.skier
   if (s.crashT > 0 || s.recoverT > 0) return
-  events.push({ type: 'crash', reason, lost: sim.combo.base * sim.combo.count })
+  events.push({ type: 'crash', reason, lost: potOf(sim.combo) })
   sim.combo = emptyCombo()
   s.crashT = PHYS.crashDuration
   s.recoverT = 0
   s.tumbleDir = tumbleDir
   s.speed *= PHYS.crashSpeedFactor
   s.airborne = false
-  s.onRamp = false
+  s.onRamp = null
   s.y = 0
   s.vy = 0
   s.spin = s.flip = s.grabTime = 0
@@ -166,15 +185,35 @@ function crash(sim: Sim, reason: string, events: SimEvent[], tumbleDir = Math.si
   s.lateGrab = null
 }
 
-/** Adds a clean landing's trick, if it had one, to the combo. */
+/** How much of its worth a trick pays: a new kicker all of it, a used one nothing, hops less and less. */
+function payShare(sim: Sim) {
+  if (sim.skier.takeoff === 'kicker') return 1
+  if (sim.skier.takeoff === 'usedKicker') return 0
+  return SCORE.hopShares[sim.hops] ?? 0
+}
+
+/** Adds a clean landing's trick to the combo, if it had one and it pays. */
 function scoreLanding(sim: Sim, { name, points }: CleanLanding, events: SimEvent[]) {
-  if (name === null) return
   const c = sim.combo
-  c.base += points
-  c.count += 1
-  c.tricks.push(name)
-  c.bankIn = SCORE.bankDelay
-  events.push({ type: 'trick', name, points, combo: c.count, pot: c.base * c.count })
+  // The bank timer waits while in the air, for the trick to come. If none did, or it pays nothing, that time counts
+  // after all: otherwise plain hops would hold a combo open for as long as you like.
+  const share = name === null ? 0 : payShare(sim)
+  if (share === 0) c.bankIn -= sim.skier.airTime
+  if (name === null) return
+  const from = sim.skier.takeoff
+  const paid = Math.round(points * share)
+  if (share > 0) {
+    if (from === 'kicker') {
+      c.kickers += 1
+      sim.hops = 0
+    } else {
+      sim.hops += 1
+    }
+    c.base += paid
+    c.tricks.push(name)
+    c.bankIn = SCORE.bankDelay
+  }
+  events.push({ type: 'trick', name, points: paid, share, from, multiplier: multiplier(c), pot: potOf(c) })
 }
 
 function crashLateGrab(sim: Sim, events: SimEvent[]) {
@@ -216,9 +255,10 @@ function rampUnder(sim: Sim, s: Skier) {
   return sim.course.ramps.find((r) => Math.abs(s.x - r.x) < r.w / 2 && s.z > r.z - r.l / 2 - 0.5 && s.z < r.z + r.l / 2 + 0.5)
 }
 
-function launch(s: Skier, vy: number) {
+function launch(s: Skier, vy: number, takeoff: Takeoff) {
   s.airborne = true
-  s.onRamp = false
+  s.takeoff = takeoff
+  s.onRamp = null
   s.vy = vy
   s.airTime = 0
   s.pop = 0
@@ -231,9 +271,11 @@ function launch(s: Skier, vy: number) {
  * Off the kicker: at the natural end of the ramp (h = where the lip left you), or popped mid-ramp
  * on release (h = the kicker's full height, so letting go early never gives less air than riding off).
  */
-function launchOffRamp(s: Skier, events: SimEvent[], h = s.y) {
+function launchOffRamp({ skier: s, usedKickers }: Sim, ramp: Ramp, events: SimEvent[], h = s.y) {
   const { pop } = s
-  launch(s, PHYS.rampVy * Math.sqrt(h / 1.3) + s.speed * PHYS.rampSpeedFactor + PHYS.rampPop * pop)
+  const takeoff = usedKickers.has(ramp) ? 'usedKicker' : 'kicker'
+  usedKickers.add(ramp)
+  launch(s, PHYS.rampVy * Math.sqrt(h / 1.3) + s.speed * PHYS.rampSpeedFactor + PHYS.rampPop * pop, takeoff)
   s.rampLaunch = pop === 0
   events.push({ type: 'jump', big: true })
   if (pop > 0) events.push({ type: 'pop' })
@@ -305,10 +347,10 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     } else if (s.pop > 0 || input.jump) {
       // released (or a tap too quick to see held): pop with whatever was loaded
       if (ramp) {
-        launchOffRamp(s, events, ramp.h)
+        launchOffRamp(sim, ramp, events, ramp.h)
       } else {
         const { pop } = s
-        launch(s, PHYS.ollieVy + s.speed * 0.05 + PHYS.olliePop * pop)
+        launch(s, PHYS.ollieVy + s.speed * 0.05 + PHYS.olliePop * pop, 'snow')
         events.push({ type: 'jump', big: false })
       }
     }
@@ -342,11 +384,11 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   const ramp = rampUnder(sim, s)
   if (!s.airborne && s.crashT <= 0) {
     if (ramp && s.z <= ramp.z + ramp.l / 2) {
-      s.onRamp = true
+      s.onRamp = ramp
       s.y = clamp(((s.z - (ramp.z - ramp.l / 2)) / ramp.l) * ramp.h, 0, ramp.h)
     } else if (s.onRamp) {
       // never released (or never pressed): launch anyway at the natural end of the ramp
-      launchOffRamp(s, events)
+      launchOffRamp(sim, s.onRamp, events)
     } else {
       s.y = 0
     }
@@ -414,10 +456,12 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   }
 
   // Bank the combo after a stretch of clean riding; a landing still waiting on a late grab isn't clean yet.
-  if (sim.combo.count > 0 && !s.airborne && !s.lateGrab) {
+  // In the air the timer waits, but once it has run out, taking off in the very step a late grab settles can't put
+  // the bank off.
+  if (sim.combo.tricks.length > 0 && !s.lateGrab && (!s.airborne || sim.combo.bankIn <= 0)) {
     sim.combo.bankIn -= dt
     if (sim.combo.bankIn <= 0) {
-      const points = sim.combo.base * sim.combo.count
+      const points = potOf(sim.combo)
       sim.style += points
       events.push({ type: 'bank', points })
       sim.combo = emptyCombo()
@@ -434,8 +478,8 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     sim.finishWait += dt
     const stopped = !s.airborne && !s.lateGrab && s.crashT <= 0 && s.speed < 1
     if (stopped || sim.finishWait > SCORE.finishTimeout) {
-      if (sim.combo.count > 0) {
-        const points = sim.combo.base * sim.combo.count
+      if (sim.combo.tricks.length > 0) {
+        const points = potOf(sim.combo)
         sim.style += points
         events.push({ type: 'bank', points })
         sim.combo = emptyCombo()

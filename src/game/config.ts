@@ -66,6 +66,11 @@ export const SCORE = {
   minGrab: 0.15,
   gate: 50,
   bankDelay: 2.5,
+  // the multiplier is the number of kickers in the combo, up to this
+  maxMultiplier: 8,
+  // What a trick off flat snow (a hop) pays: the first since the last new kicker in full, then less and less.
+  // After the last share hops pay nothing and don't keep the combo alive, however long or slowly you hop.
+  hopShares: [1, 0.5, 0.25],
   timePar: COURSE.length / 12, // seconds; each second faster than par is worth timeBonusPerSecond
   finishBrake: 7, // auto-brake in the run-out after the finish line
   finishTimeout: 6, // results appear at the latest this long after crossing

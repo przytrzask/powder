@@ -83,3 +83,20 @@ it('keeps the wind and carving silent while paused', () => {
   runFrames(60)
   expect(mocks.ambience).toBe(0)
 })
+
+it('says when a hop pays less or nothing', () => {
+  const { sim } = runtime
+  const hopTo = (angle: number) => {
+    // a hop about to touch down, `angle` turned
+    Object.assign(sim.skier, { airborne: true, takeoff: 'snow', y: 0.01, vy: -1, spin: angle, airTime: 0.8 })
+    runFrames(2)
+    return useGame.getState().toasts.at(-1)?.sub
+  }
+  const full = Math.PI * 2
+  expect([hopTo(full), hopTo(full), hopTo(full), hopTo(full)]).toEqual([
+    '+250',
+    '+125 (hop pays 50%)',
+    '+63 (hop pays 25%)',
+    'no points until a new kicker',
+  ])
+})
