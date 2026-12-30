@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
 import { CAMERA, COURSE } from '../game/config'
+import { course } from '../game/course'
 import { terrainHeight } from '../game/terrain'
-import { snowGeometry } from './snowMesh'
+import { drawnSnowHeight, snowGeometry, snowPatches } from './snowMesh'
 
 const HALF = (COURSE.width + 110) / 2 // where the bumps end
 const g = snowGeometry()
@@ -56,4 +57,61 @@ it('joins the snow around the slope without a gap', () => {
       expect(inside).toBeDefined()
       expect(heightAt(side * (HALF + 0.001), z)).toBeCloseTo(inside ?? Number.NaN, 2)
     }
+})
+
+it('marks on the snow lie in the drawn snow and reach all around their spot', () => {
+  const spots = course.obstacles.filter((_, i) => i % 50 === 0).map(({ x, z, scale }) => ({ x, z, r: 1.95 * scale }))
+  expect(spots.length).toBeGreaterThan(20)
+  for (const spot of spots) {
+    const patch = snowPatches([spot])
+    const pos = patch.getAttribute('position')
+    const uv = patch.getAttribute('uv')
+    let covered = 0
+    for (let i = 0; i < pos.count; i += 3) {
+      const corners = [i, i + 1, i + 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, k))
+      const [a, b, c] = corners
+      if (!a || !b || !c) throw new Error('half a triangle')
+      for (const [ka, kb, kc] of [
+        [0.34, 0.33, 0.33],
+        [0.8, 0.1, 0.1],
+        [0.1, 0.1, 0.8],
+      ] as const) {
+        const p = new THREE.Vector3().addScaledVector(a, ka).addScaledVector(b, kb).addScaledVector(c, kc)
+        expect(drawnSnowHeight(p.x, p.z)).toBeCloseTo(p.y, 3)
+      }
+      const facing = b.clone().sub(a).cross(c.clone().sub(a))
+      expect(facing.y).toBeGreaterThan(0)
+      covered += facing.y / 2
+      expect(uv.getX(i)).toBeCloseTo(0.5 + (a.x - spot.x) / spot.r / 2, 3)
+      expect(uv.getY(i)).toBeCloseTo(0.5 + (a.z - spot.z) / spot.r / 2, 3)
+    }
+    patch.computeBoundingBox()
+    const { min, max } = patch.boundingBox ?? new THREE.Box3()
+    expect(min.x).toBeLessThanOrEqual(spot.x - spot.r + 1e-3)
+    expect(max.x).toBeGreaterThanOrEqual(spot.x + spot.r - 1e-3)
+    expect(min.z).toBeLessThanOrEqual(spot.z - spot.r + 1e-3)
+    expect(max.z).toBeGreaterThanOrEqual(spot.z + spot.r - 1e-3)
+    // no gaps, nothing twice
+    expect(covered).toBeCloseTo((max.x - min.x) * (max.z - min.z), 1)
+  }
+})
+
+it('marks use the very corners of the drawn snow, so neither can cover the other', () => {
+  const pos = g.getAttribute('position')
+  // the grid's corners come first, row by row
+  const columns = Math.round((2 * HALF) / (pos.getX(1) - pos.getX(0))) + 1
+  const drawnAt = (x: number, z: number) => {
+    const column = Math.round((x - pos.getX(0)) / (pos.getX(1) - pos.getX(0)))
+    const row = Math.round((z - pos.getZ(0)) / (pos.getZ(columns) - pos.getZ(0)))
+    return new THREE.Vector3().fromBufferAttribute(pos, row * columns + column)
+  }
+  const spots = course.obstacles.filter((o) => Math.abs(o.x) < COURSE.corridor + 4).map(({ x, z, scale }) => ({ x, z, r: 1.95 * scale }))
+  const marks = snowPatches(spots).getAttribute('position')
+  let astray = 0
+  for (let i = 0; i < marks.count; i++) {
+    const corner = new THREE.Vector3().fromBufferAttribute(marks, i)
+    astray = Math.max(astray, corner.distanceTo(drawnAt(corner.x, corner.z)))
+  }
+  expect(marks.count).toBeGreaterThan(1000)
+  expect(astray).toBeLessThan(0.001) // m
 })
