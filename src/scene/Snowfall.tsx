@@ -31,7 +31,8 @@ function flakeGeometry() {
 }
 
 // The flakes hang in the world, not on the camera: the same box repeats every BOX metres, and each flake is drawn at
-// its copy nearest to the box's centre. So skiing on only ever brings in new ones at the edge, where they are faded out, and one that falls out below comes back in above.
+// its copy nearest to the box's centre. Skiing on brings in new ones at the sides, and one that has fallen out below
+// comes back in above; they are faded out at every edge, so none pops up.
 const vertexShader = /* glsl */ `
 attribute vec3 seed;
 uniform vec3 box;
