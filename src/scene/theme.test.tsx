@@ -22,6 +22,8 @@ vi.mock(import('@react-three/fiber'), async (original) => ({
 }))
 vi.mock('./Skier', () => ({ Skier: () => null }))
 
+const { course } = await import('../game/course')
+const { ROCK_SHAPES } = await import('./rock')
 const { createTestRoot } = await import('./testRoot')
 const { setTheme, THEMES } = await import('./theme')
 const { World } = await import('./World')
@@ -38,6 +40,7 @@ extend({
   LineBasicMaterial: THREE.LineBasicMaterial,
   LineSegments: THREE.LineSegments,
   Mesh: THREE.Mesh,
+  MeshBasicMaterial: THREE.MeshBasicMaterial,
   MeshStandardMaterial: THREE.MeshStandardMaterial,
   PlaneGeometry: THREE.PlaneGeometry,
 })
@@ -45,14 +48,13 @@ extend({
 /** Colours that are the same in every theme: the finish posts and the rainbow under the kickers. */
 const FIXED = ['#3a86ff', '#6ac46a', '#8e5bd6', '#d62839', '#e63946', '#f4a261', '#f6d743']
 
-const hex = (c: THREE.Color) => `#${c.getHexString()}`
-
 /** A theme with a colour and a number of its own for every field, so nothing can read the wrong one unnoticed. */
 const DISTINCT: Theme = {
   snow: '#000001',
   trees: ['#000002', '#000003', '#000004', '#000005'],
   trunk: '#000006',
-  rock: '#000007',
+  // the only red: rocks are drawn in shades of it
+  rock: '#ff0000',
   deck: '#000008',
   gates: { red: '#000009', second: '#000010' },
   pole: '#000011',
@@ -69,9 +71,17 @@ const DISTINCT: Theme = {
   skyLightIntensity: 5,
   shadowIntensity: 6,
   shadowRadius: 7,
+  rockSnow: '#000026',
+  contact: '#000027',
+  deckRim: '#000028',
+  deckBank: '#000029',
 }
-/** What the meshes of `DISTINCT` are drawn with: everything up to `spray`. */
-const MESH_COLORS = Array.from({ length: 21 }, (_, i) => `#${String(i + 1).padStart(6, '0')}`)
+/** What the meshes of `DISTINCT` are drawn with: everything but the air and lights, 22 to 25. */
+const MESH_COLORS = Array.from({ length: 29 }, (_, i) => i + 1)
+  .filter((n) => n !== 7 && (n < 22 || n > 25))
+  .map((n) => `#${String(n).padStart(6, '0')}`)
+
+const hex = (c: THREE.Color) => (c.r > 0 && c.g === 0 && c.b === 0 ? DISTINCT.rock : `#${c.getHexString()}`)
 
 /** The colours a mesh is drawn with: baked into its geometry, or its material's. The checkered finish has a texture instead. */
 function colorsOf(o: THREE.Object3D) {
@@ -84,7 +94,12 @@ function colorsOf(o: THREE.Object3D) {
     if (!(baked instanceof THREE.BufferAttribute)) throw new TypeError(`${o.type} has no colours baked in`)
     return Array.from({ length: baked.count }, (_, i) => hex(new THREE.Color().fromBufferAttribute(baked, i)))
   }
-  if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.LineBasicMaterial) return [hex(material.color)]
+  if (
+    material instanceof THREE.MeshStandardMaterial ||
+    material instanceof THREE.MeshBasicMaterial ||
+    material instanceof THREE.LineBasicMaterial
+  )
+    return [hex(material.color)]
   throw new Error(`${o.type} has a material this test can't read`)
 }
 
@@ -140,7 +155,7 @@ describe('the theme', () => {
     expect(look().colors).toContain(THEMES.today.trunk)
     swap(DISTINCT)
     expect(look()).toEqual({
-      colors: [...MESH_COLORS, ...FIXED],
+      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock],
       lights: ['#000024', '#000025', 5, '#000023', 1, 6, 7, 2, 3, 4],
       air: ['#000022', '#000022'],
     })
@@ -153,7 +168,18 @@ describe('the theme', () => {
       swap(theme)
       const { colors, air } = look()
       expect(air).toEqual([theme.horizon, theme.horizon])
-      expect(colors).toEqual(expect.arrayContaining([theme.snow, theme.rock, theme.trunk, ...theme.trees]))
+      expect(colors).toEqual(
+        expect.arrayContaining([
+          theme.snow,
+          theme.rockSnow,
+          theme.contact,
+          theme.deck,
+          theme.deckRim,
+          theme.deckBank,
+          theme.trunk,
+          ...theme.trees,
+        ]),
+      )
       expect(colors).not.toContain(THEMES.today.trunk)
     }
     swap(THEMES.today)
@@ -161,13 +187,21 @@ describe('the theme', () => {
     expect(instances() === places, 'trees and rocks stay where they were').toBe(true)
   })
 
-  it('frees the trees it replaces', () => {
-    const trees = scene.children.find((o) => o instanceof THREE.InstancedMesh)
-    const geometry: unknown = trees?.geometry
-    if (!(geometry instanceof THREE.BufferGeometry)) throw new TypeError('no trees in the scene')
-    const freed = vi.fn<() => void>()
-    geometry.addEventListener('dispose', freed)
+  it('frees the trees, rocks and kickers it replaces', () => {
+    // those with colours baked in
+    const old: string[] = []
+    const freed: string[] = []
+    scene.traverse((o) => {
+      const geometry: unknown = o instanceof THREE.Mesh ? o.geometry : null
+      if (!(geometry instanceof THREE.BufferGeometry && geometry.hasAttribute('color'))) return
+      const { uuid } = geometry
+      old.push(uuid)
+      geometry.addEventListener('dispose', () => {
+        freed.push(uuid)
+      })
+    })
+    expect(old.length).toBe(1 + ROCK_SHAPES + course.ramps.length)
     swap(THEMES.sunset)
-    expect(freed).toHaveBeenCalledTimes(1)
+    expect(freed.toSorted()).toEqual(old.toSorted())
   })
 })

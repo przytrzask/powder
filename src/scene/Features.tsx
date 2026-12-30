@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 
 import { RAMP_RUN_IN, type Gate, type Ramp } from '../game/course'
@@ -8,25 +8,21 @@ import { FinishLine } from './FinishLine'
 import { rampGeometry } from './ramp'
 import { type Theme, useTheme } from './theme'
 
-const RAINBOW = ['#e63946', '#f4a261', '#f6d743', '#6ac46a', '#3a86ff', '#8e5bd6']
-
 function RampMesh({ ramp }: { ramp: Ramp }) {
-  const geometry = useMemo(() => rampGeometry(ramp), [ramp])
-  const color = useTheme((t) => t.deck)
-  const stripe = ramp.h / RAINBOW.length
-
+  const deck = useTheme((t) => t.deck)
+  const deckRim = useTheme((t) => t.deckRim)
+  const deckBank = useTheme((t) => t.deckBank)
+  const geometry = useMemo(() => rampGeometry(ramp, { deck, deckRim, deckBank }), [ramp, deck, deckRim, deckBank])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+    },
+    [geometry],
+  )
   return (
-    <group position={[ramp.x, terrainHeight(ramp.x, ramp.z), ramp.z]}>
-      <mesh geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial color={color} flatShading roughness={0.8} />
-      </mesh>
-      {RAINBOW.map((c, i) => (
-        <mesh key={c} position={[0, ramp.h - stripe * (i + 0.5), ramp.l / 2 + 0.01]}>
-          <planeGeometry args={[ramp.w, stripe]} />
-          <meshStandardMaterial color={c} roughness={0.6} />
-        </mesh>
-      ))}
-    </group>
+    <mesh geometry={geometry} position={[ramp.x, terrainHeight(ramp.x, ramp.z), ramp.z]} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors flatShading roughness={0.8} />
+    </mesh>
   )
 }
 

@@ -20,8 +20,13 @@ export type Theme = {
   trees: [string, string, string, string]
   trunk: string
   rock: string
-  /** the surface of a kicker */
+  rockSnow: string
+  /** soft mark on the snow under trees and rocks */
+  contact: string
+  /** a kicker: the surface, the dark edge and arrows on it, the packed snow at its sides */
   deck: string
+  deckRim: string
+  deckBank: string
   /** by `Gate['color']` */
   gates: { red: string; second: string }
   /** gate and run-in flag poles */
@@ -34,7 +39,7 @@ export type Theme = {
   spray: string
 }
 
-/** Colours of things that aren't drawn yet, for the sky (#54), rocks, kickers and pines (#25) and carved tracks. */
+/** Colours of things that aren't drawn yet, for the sky (#54), pines (#25) and carved tracks. */
 type Upcoming = {
   skyTop: string
   /** sky and fog around the sun */
@@ -42,11 +47,7 @@ type Upcoming = {
   /** near to far */
   mountains: [string, string, string]
   treeSnow: string
-  rockSnow: string
-  deckRim: string
   trackEdge: string
-  /** soft mark on the snow under trees and rocks */
-  contact: string
 }
 
 const RUN_IN = { small: '#3fae4f', medium: '#2f6fdb', big: '#23262d' }
@@ -65,8 +66,12 @@ const today: Theme = {
   shadowRadius: 4,
   trees: ['#24583f', '#2a6448', '#317052', '#387b5a'],
   trunk: '#5b3b2a',
-  rock: '#eef2f8',
-  deck: '#fbfcff',
+  rock: '#666a77',
+  rockSnow: '#f1f5fc',
+  contact: '#838b9f',
+  deck: '#a6cbf2',
+  deckRim: '#33425a',
+  deckBank: '#dbe8f5',
   gates: { red: '#d7263d', second: '#1b998b' },
   pole: '#333333',
   runIn: RUN_IN,
@@ -91,10 +96,12 @@ const sunset: Theme & Upcoming = {
   trees: ['#1a3343', '#1c394a', '#234455', '#2b5061'],
   treeSnow: '#f3dde0',
   trunk: '#3a2a35',
-  rock: '#473c57',
+  rock: '#605374',
   rockSnow: '#f5d8c8',
+  contact: '#6a5f9c',
   deck: '#ffd694',
   deckRim: '#3e3254',
+  deckBank: '#f3dbc3',
   gates: { red: '#de1a4d', second: '#1a5f9f' },
   pole: '#2b2440',
   runIn: RUN_IN,
@@ -103,7 +110,6 @@ const sunset: Theme & Upcoming = {
   trackEdge: '#fff3e6',
   spray: '#fbeef2',
   mountains: ['#8a6f9f', '#ad86a5', '#d09ea6'],
-  contact: '#6a5f9c',
 }
 
 const morning: Theme & Upcoming = {
@@ -122,10 +128,12 @@ const morning: Theme & Upcoming = {
   trees: ['#17503c', '#1b5e46', '#226b50', '#2b795b'],
   treeSnow: '#f2f8ff',
   trunk: '#4a3226',
-  rock: '#615a55',
+  rock: '#6e6761',
   rockSnow: '#eaf3fc',
+  contact: '#5a7ba8',
   deck: '#a9cdf0',
   deckRim: '#33425a',
+  deckBank: '#d6e3f2',
   gates: { red: '#d61f3c', second: '#1d5fd6' },
   pole: '#22262e',
   runIn: RUN_IN,
@@ -134,7 +142,6 @@ const morning: Theme & Upcoming = {
   trackEdge: '#ffffff',
   spray: '#f3f8ff',
   mountains: ['#7fa6cf', '#98bade', '#abcbe9'],
-  contact: '#5a7ba8',
 }
 
 /** `today` is what players see; `sunset` and `morning` wait for the issues that switch to them (#56, #58). */

@@ -8,6 +8,7 @@ import { createSim, stepSim } from '../game/sim'
 import { createTerrain } from '../game/terrain'
 import { rampGeometry } from './ramp'
 import { drawnSnowHeight } from './snowMesh'
+import { THEMES } from './theme'
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const idle = unpackInput(0)
@@ -17,7 +18,7 @@ type Snow = ReturnType<typeof createTerrain>
 
 /** The kicker's mesh, standing where Features.tsx puts it. */
 function placeRamp(ramp: Ramp, snow: Snow) {
-  const mesh = new THREE.Mesh(rampGeometry(ramp))
+  const mesh = new THREE.Mesh(rampGeometry(ramp, THEMES.today))
   mesh.position.set(ramp.x, snow(ramp.x, ramp.z), ramp.z)
   mesh.updateMatrixWorld()
   return mesh
@@ -80,5 +81,51 @@ describe.each(SEEDS)('kickers of course %i', (seed) => {
       const beyond = ramp.z + ramp.l / 2 + 9.5
       expect(snow(ramp.x, beyond)).toBe(bumps(ramp.x, beyond))
     }
+  })
+})
+
+describe.each([
+  ['small', { w: 4, l: 4, h: 0.8 }],
+  ['medium', { w: 4.5, l: 5, h: 1.3 }],
+  ['big', { w: 5.5, l: 7, h: 2.2 }],
+])('a %s kicker', (_, size) => {
+  const ramp: Ramp = { x: 0, z: 0, ...size }
+  const colors = { deck: '#ff0000', deckRim: '#00ff00', deckBank: '#0000ff' }
+  const mesh = new THREE.Mesh(rampGeometry(ramp, colors))
+  /** What lies under a point of the deck, given from -1 to 1 across and along it. */
+  const seen = (across: number, along: number) => {
+    const from = new THREE.Vector3((across * ramp.w) / 2, 10, (along * ramp.l) / 2)
+    const [hit] = new THREE.Raycaster(from, DOWN).intersectObject(mesh)
+    if (!hit?.face) throw new Error(`a hole in the deck at ${across}, ${along}`)
+    const color = new THREE.Color().fromBufferAttribute(mesh.geometry.getAttribute('color'), hit.face.a)
+    return { y: hit.point.y, color: `#${color.getHexString()}` }
+  }
+  const steps = Array.from({ length: 41 }, (__, i) => -0.999 + (i * 1.998) / 40)
+
+  it('is one closed, straight slope from the snow to the lip', () => {
+    for (const across of steps) for (const along of steps) expect(seen(across, along).y).toBeCloseTo((ramp.h * (along + 1)) / 2, 5)
+  })
+
+  it('has a dark rim along both sides and the lip', () => {
+    for (const t of steps) for (const rim of [seen(-0.99, t), seen(0.99, t), seen(t, 0.99)]) expect(rim.color).toBe(colors.deckRim)
+  })
+
+  it('has arrows that point over the lip', () => {
+    // along the middle: deck and arrow in turn
+    const middle = Array.from({ length: 200 }, (__, i) => -0.99 + i * 0.0085).map((along) => seen(0.01, along))
+    const starts = middle.filter(({ color }, i) => color === colors.deckRim && middle[i - 1]?.color === colors.deck)
+    expect(starts.length).toBeGreaterThanOrEqual(2)
+    // and their arms trail uphill, evenly to both sides
+    for (const along of steps) expect(seen(-0.5, along).color).toBe(seen(0.5, along).color)
+    const firstDark = (across: number) => steps.find((along) => seen(across, along).color === colors.deckRim) ?? Number.NaN
+    expect(firstDark(0.7)).toBeLessThan(firstDark(0.01))
+  })
+
+  it('leans its sides out over the level snow it stands on', () => {
+    const box = new THREE.Box3().setFromObject(mesh)
+    expect(box.min.y).toBe(0)
+    expect(box.max.y).toBeCloseTo(ramp.h, 6)
+    expect(box.max.x - ramp.w / 2).toBeGreaterThan(0.2)
+    expect(box.max.x - ramp.w / 2).toBeLessThan(0.31)
   })
 })
