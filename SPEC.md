@@ -37,7 +37,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 | C     | switch camera     |                    |
 | Esc   | pause             |                    |
 
-In menus, Tab moves between buttons and Space or Enter presses the focused one. Enter starts a run on the title and results screens when no button is focused; picking an option with the mouse doesn't focus it. When the window is shorter than a menu's card, the card scrolls: wheel, touch, arrow keys, or Tab to a button.
+In menus, Tab moves between buttons and Space or Enter presses the focused one. Enter starts a run on the title and results screens when no button is focused; picking an option with the mouse doesn't focus it. When the window is shorter than a menu's card, the card scrolls: wheel, touch, arrow keys, Space (when no button is focused), or Tab to a button.
 
 Losing window focus or hiding the tab pauses a run; coming back leaves it paused until the player resumes.
 
