@@ -50,6 +50,23 @@ it('follows the bumps of the slope up to its sides', () => {
   expect(checked).toBeGreaterThan(100_000)
 })
 
+it('knows how far each point stands above or below the snow around it', () => {
+  const pos = g.getAttribute('position')
+  const relief = g.getAttribute('relief')
+  expect(relief.count).toBe(pos.count)
+  const row = Math.round((2 * HALF) / (pos.getX(1) - pos.getX(0))) + 1
+  for (const i of [row * 200 + 40, row * 481 + 60, row * 700 + 75]) {
+    let sum = 0
+    for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) sum += pos.getY(i + dz * row + dx)
+    expect(relief.getX(i)).toBeCloseTo(pos.getY(i) - sum / 81, 4)
+  }
+  const values = [...relief.array]
+  expect(values.some((r) => r > 0.5)).toBe(true)
+  expect(values.some((r) => r < -0.42)).toBe(true)
+  // the flat snow past the map has neither crests nor hollows
+  expect(relief.getX(relief.count - 1)).toBe(0)
+})
+
 it('joins the snow around the slope without a gap', () => {
   for (let z = -100; z < COURSE.length + 100; z += 149.3)
     for (const side of [-1, 1]) {

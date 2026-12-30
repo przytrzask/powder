@@ -14,7 +14,7 @@ import { Terrain } from './Terrain'
 import { setTheme, THEMES, useTheme } from './theme'
 import { Tracks } from './Tracks'
 
-// Dev-only: `__powderTheme('sunset')` in the console recolours the running scene; 'today' goes back.
+// Dev-only: `__powderTheme('sunset')` in the console recolours the running scene; 'morning' goes back.
 if (import.meta.env.DEV) {
   Object.assign(window, {
     __powderTheme: (name: keyof typeof THEMES) => {

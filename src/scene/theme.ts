@@ -53,37 +53,6 @@ type Upcoming = {
 const RUN_IN = { small: '#3fae4f', medium: '#2f6fdb', big: '#23262d' }
 const LIFT_HEAD = '#f2c230'
 
-const today: Theme = {
-  snow: '#ffffff',
-  horizon: '#e9eff7',
-  skyTop: '#6fa3dc',
-  glow: '#f1ebe2',
-  mountains: ['#a3b9d6', '#b7c9e0', '#c8d6e8'],
-  skySunHeight: 14,
-  sun: '#fff6ea',
-  sunIntensity: 3.2,
-  sunOffset: [40, 30, -26],
-  skyLight: '#f2f6ff',
-  groundLight: '#6f8cc4',
-  skyLightIntensity: 1.5,
-  shadowIntensity: 1,
-  shadowRadius: 4,
-  trees: ['#24583f', '#2a6448', '#317052', '#387b5a'],
-  trunk: '#5b3b2a',
-  rock: '#666a77',
-  rockSnow: '#f1f5fc',
-  contact: '#838b9f',
-  deck: '#a6cbf2',
-  deckRim: '#33425a',
-  deckBank: '#dbe8f5',
-  gates: { red: '#d7263d', second: '#1b998b' },
-  pole: '#333333',
-  runIn: RUN_IN,
-  lift: { pole: '#8a939e', arm: '#2b2f36', head: LIFT_HEAD, cable: '#3b3f46', chair: '#d62839' },
-  track: '#8d9bb3',
-  spray: '#ffffff',
-}
-
 const sunset: Theme & Upcoming = {
   snow: '#fff0e6',
   horizon: '#efb5a4',
@@ -107,7 +76,7 @@ const sunset: Theme & Upcoming = {
   contact: '#6a5f9c',
   deck: '#ffd694',
   deckRim: '#3e3254',
-  deckBank: '#f3dbc3',
+  deckBank: '#d2cfe6',
   gates: { red: '#de1a4d', second: '#1a5f9f' },
   pole: '#2b2440',
   runIn: RUN_IN,
@@ -150,11 +119,11 @@ const morning: Theme & Upcoming = {
   spray: '#f3f8ff',
 }
 
-/** `today` is what players see; `sunset` and `morning` wait for the issues that switch to them (#56, #58). */
-export const THEMES = { today, sunset, morning }
+/** `morning` is what players see; `sunset` waits for the setting that offers it (#58). */
+export const THEMES = { sunset, morning }
 
 /** The theme being drawn. Read it with this hook, so the scene follows when it changes; swap it with `setTheme`. */
-export const useTheme = create<Theme>(() => THEMES.today)
+export const useTheme = create<Theme>(() => THEMES.morning)
 
 export function setTheme(theme: Theme) {
   useTheme.setState(theme, true)
