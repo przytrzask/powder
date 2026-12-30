@@ -11,15 +11,11 @@ const ROWS = Math.round(LENGTH / 1.5)
 const CELL_X = WIDTH / COLUMNS
 const CELL_Z = LENGTH / ROWS
 
-// Beyond the slope the snow levels off, then rises gently to above the chase camera, and runs on further than fog lets
-// anyone see. So past the last bumps there is always snow deep in the fog, and no edge shows against the sky.
-const APRON = [
-  { out: 12, y: 0 },
-  { out: 110, y: 6 },
-  { out: 450, y: 6 },
-] as const
+// Beyond the slope the snow levels off within the first of these distances (m) and runs on flat to the second, further
+// than fog lets anyone see, so its edge never shows against the sky.
+const APRON = [12, 450] as const
 
-/** Joins coarse snow to the outline of the grid, without touching the grid itself. */
+/** Joins coarse, flat snow to the outline of the grid, without touching the grid itself. */
 function addApron(grid: THREE.BufferGeometry) {
   const row = COLUMNS + 1
   // counter-clockwise from above; `x`, `z`: which way is out
@@ -37,9 +33,9 @@ function addApron(grid: THREE.BufferGeometry) {
     positions.push(pos.getX(vertex), pos.getY(vertex), pos.getZ(vertex))
     normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex))
   }
-  for (const { out, y } of APRON)
+  for (const distance of APRON)
     for (const { vertex, x, z } of outline) {
-      positions.push(pos.getX(vertex) + x * out, y, pos.getZ(vertex) + z * out)
+      positions.push(pos.getX(vertex) + x * distance, 0, pos.getZ(vertex) + z * distance)
       normals.push(0, 1, 0)
     }
   const n = outline.length
