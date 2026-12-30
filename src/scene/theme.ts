@@ -11,10 +11,11 @@ export type Theme = {
   mountains: [string, string, string]
   skySunHeight: number
   sun: string
+  /** not for the snow, whose brightness in the sun is fixed (snowMaterial.ts) */
   sunIntensity: number
   /** from the point looked at towards the sun; downhill is +z, screen left in chase is +x */
   sunOffset: [x: number, y: number, z: number]
-  /** what lights the shade: from above, from below, how strongly */
+  /** what lights the shade: from above, from below (not the snow), how strongly */
   skyLight: string
   groundLight: string
   skyLightIntensity: number
