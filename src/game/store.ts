@@ -3,6 +3,7 @@ import { create } from 'zustand'
 
 import { COURSE } from './config'
 import { type Phase, type PhaseEvent, phaseMachine } from './phases'
+import { rollSnow } from './weather'
 
 export type { Phase } from './phases'
 
@@ -73,6 +74,8 @@ type State = {
   /** mirrored from `phaseActor`; change it with `sendPhase` */
   phase: Phase
   runId: number
+  /** decided by `newGame`, the same until the next run; only looks (`src/scene/Snowfall.tsx`) */
+  snowing: boolean
   hud: Hud
   combo: ComboHud
   /** what the current jump would score as if landed now */
@@ -110,6 +113,7 @@ export const canSendPhase = (event: PhaseEvent) => phaseActor.getSnapshot().can(
 export const useGame = create<State>((set, get) => ({
   phase: phaseActor.getSnapshot().value,
   runId: 0,
+  snowing: false,
   hud: { time: 0, distance: 0, speed: 0, style: 0 },
   combo: null,
   air: null,
@@ -137,6 +141,7 @@ export const useGame = create<State>((set, get) => ({
   newGame: () => {
     set((s) => ({
       runId: s.runId + 1,
+      snowing: rollSnow(),
       results: null,
       combo: null,
       toasts: [],
