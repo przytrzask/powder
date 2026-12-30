@@ -2,7 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { Suspense, useRef } from 'react'
 import * as THREE from 'three'
 
-import { useGame } from '../game/store'
+import { type TimeOfDay, useGame } from '../game/store'
 import { Features } from './Features'
 import { GameLoop } from './GameLoop'
 import { Obstacles } from './Obstacles'
@@ -11,14 +11,14 @@ import { FallbackSkier, SkierModelBoundary } from './SkierFallback'
 import { Sky } from './Sky'
 import { SnowPuffs } from './SnowPuffs'
 import { Terrain } from './Terrain'
-import { setTheme, THEMES, useTheme } from './theme'
+import { useTheme } from './theme'
 import { Tracks } from './Tracks'
 
-// Dev-only: `__powderTheme('sunset')` in the console recolours the running scene; 'morning' goes back.
+// Dev-only: `__powderTheme('morning')` in the console picks the time of day in the middle of a run; 'sunset' goes back.
 if (import.meta.env.DEV) {
   Object.assign(window, {
-    __powderTheme: (name: keyof typeof THEMES) => {
-      setTheme(THEMES[name])
+    __powderTheme: (name: TimeOfDay) => {
+      useGame.getState().setTimeOfDay(name)
     },
   })
 }

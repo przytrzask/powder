@@ -16,7 +16,10 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
   - Chase: third person behind the skier, follows the heading (not spins/flips), under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative
 - Snow with mogul bumps under a low sun, with long soft shadows. It has its own shading (`src/scene/snowMaterial.ts`): in the sun it is bright and slightly warm, never pure white; its shade takes the colour of the sky and stays light enough for dark rocks and trees to stand out in it. The change between the two is steepest around level snow, so gentle bumps show, hollows are slightly bluer and crests have a faint bright edge. Both colours come from the scene's lights, so the snow follows the theme: the sun gives its colour and direction, the sky light its colour and strength. How strong the sun is and what light comes from below only change other things
 - Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
-- All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes and the finish banner. Players see `morning`; `sunset` is there as data, and in `pnpm dev` `__powderTheme('sunset')` in the browser console switches the running scene
+- All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes and the finish banner. There is one per time of day, and it changes only the looks: the same inputs give the same run and score in both. In `pnpm dev`, `__powderTheme('morning')` in the browser console switches in the middle of a run
+- Time of day (title screen, remembered in localStorage; new players and those without a usable saved value get Sunset):
+  - Sunset: a peach sun low to the side, violet shade, a purple sky that turns apricot at the horizon, a blue forest light enough for the darkest skier to show in front of it. Trees shade about 6% of the piste, and their shadows stay off the kickers' run-ins but for the tips
+  - Morning: a pale yellow sun, blue shade, a clear blue sky, a green forest
 - Sky (`src/scene/Sky.tsx`, chase only: classic never sees it): a gradient from the horizon to the sky colour, a sun with a glow, a few flat clouds, and three rings of faceted peaks about 3–5°, 5–9° and 7–12° high, near to far. They are about 40% lower straight downhill, where the next gates appear, and fade into the horizon at their feet. The sun is painted lower and further ahead than the light is (at most 47° to the side), or the camera would rarely see it
 - Fog takes the horizon's colour and warms towards the sun, the same for every object (`src/scene/air.ts` changes three's fog shader), and the snow runs on flat past the map as far as fog lets anyone see. So snow, fog, mountains and sky meet without a line. Fog is mixed after tone mapping, in screen colours, and the sky is written the same way
 - Low-poly pines, slalom gate flags, decorative chairlift
@@ -28,6 +31,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - Carved ski tracks left behind the skier
 - Skier motion: freeride carry (knees soft, elbows bent, hands forward, poles trailing low); carves with the outside leg long, the inside knee bent, both skis edged on the snow and the shoulders kept down the fall line, inside pole plant at the start of each turn; the head looks into turns and spins ahead of the shoulders; flips pull into a tuck and open up to land; each grab is its own pose, folding down to the skis with a bent elbow and the hand on the ski
 - HUD: dark glass card top-right — YOUR RUN timer, distance (m), speed (km/h), style (pts)
+- Trick, combo and air messages lie straight on the scene, with a soft white glow round the letters so they read on snow, forest and skier
 
 ## Controls (desktop keyboard only)
 
@@ -64,7 +68,7 @@ Losing window focus or hiding the tab pauses a run; coming back leaves it paused
 
 ## Screens
 
-- Title: POWDER, New game button, skier picker (one per model in `public/models`, remembered in localStorage), camera picker, controls legend
+- Title: POWDER, New game button, skier picker (one per model in `public/models`, remembered in localStorage), camera picker, time of day picker, controls legend
 - In run: HUD, trick/combo popup, pause overlay
 - Results: time, style, time bonus, total, best (localStorage, per course length and version of the scoring rules), New game
 

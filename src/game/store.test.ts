@@ -22,9 +22,12 @@ describe('saved settings and best score', () => {
     const game = useGame.getState()
     expect(game.camera).toBe('classic')
     expect(game.character).toBe('skier')
+    expect(game.timeOfDay).toBe('sunset')
     // choosing and finishing still work, they just aren't remembered
     game.setCamera('chase')
     expect(useGame.getState().camera).toBe('chase')
+    game.setTimeOfDay('morning')
+    expect(useGame.getState().timeOfDay).toBe('morning')
     game.finish(result)
     expect(useGame.getState().results).toMatchObject({ total: 1500, best: 1500, newBest: true })
   })
@@ -33,6 +36,34 @@ describe('saved settings and best score', () => {
     const { useGame } = await freshStore({ getItem: (key) => (key === 'powder.camera' ? 'drone' : 'skier-blue'), setItem: () => {} })
     expect(useGame.getState().camera).toBe('classic')
     expect(useGame.getState().character).toBe('skier-blue')
+  })
+
+  it('gives players who saved their settings before there was a time of day the sunset, and keeps the rest', async () => {
+    const saved = new Map([
+      ['powder.camera', 'chase'],
+      ['powder.character', 'skier-blue'],
+    ])
+    const { useGame } = await freshStore({ getItem: (key) => saved.get(key) ?? null, setItem: () => {} })
+    expect(useGame.getState()).toMatchObject({ timeOfDay: 'sunset', camera: 'chase', character: 'skier-blue' })
+  })
+
+  it.each(['', 'noon', 'Morning', '{"id":"morning"}', 'null'])('falls back to sunset when the saved time of day is %j', async (broken) => {
+    const { useGame } = await freshStore({ getItem: (key) => (key === 'powder.timeOfDay' ? broken : null), setItem: () => {} })
+    expect(useGame.getState().timeOfDay).toBe('sunset')
+  })
+
+  it.each(['morning', 'sunset'] as const)('remembers %s after a reload', async (time) => {
+    const saved = new Map([['powder.timeOfDay', time === 'sunset' ? 'morning' : 'sunset']])
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        saved.set(key, value)
+      },
+    }
+    const before = await freshStore(storage)
+    before.useGame.getState().setTimeOfDay(time)
+    const after = await freshStore(storage)
+    expect(after.useGame.getState().timeOfDay).toBe(time)
   })
 
   it('ignores a corrupted best score instead of showing NaN', async () => {
