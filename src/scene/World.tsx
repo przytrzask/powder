@@ -10,7 +10,17 @@ import { Skier } from './Skier'
 import { FallbackSkier, SkierModelBoundary } from './SkierFallback'
 import { SnowPuffs } from './SnowPuffs'
 import { Terrain } from './Terrain'
+import { setTheme, THEMES, useTheme } from './theme'
 import { Tracks } from './Tracks'
+
+// Dev-only: `__powderTheme('sunset')` in the console recolours the running scene; 'today' goes back.
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    __powderTheme: (name: keyof typeof THEMES) => {
+      setTheme(THEMES[name])
+    },
+  })
+}
 
 /** The skier model, or a primitive stand-in if it fails to load; retried when another skier is picked. */
 function SafeSkier() {
@@ -26,21 +36,23 @@ function SafeSkier() {
 
 function Scene() {
   const sun = useRef<THREE.DirectionalLight>(null)
+  const theme = useTheme()
   return (
     <>
-      <color attach="background" args={['#e9eff7']} />
+      <color attach="background" args={[theme.horizon]} />
       {/* distances are driven per camera mode in GameLoop */}
-      <fog attach="fog" args={['#e9eff7', 150, 400]} />
-      <hemisphereLight args={['#f2f6ff', '#6f8cc4', 1.5]} />
+      <fog attach="fog" args={[theme.horizon, 150, 400]} />
+      <hemisphereLight color={theme.skyLight} groundColor={theme.groundLight} intensity={theme.skyLightIntensity} />
       <directionalLight
         ref={sun}
-        intensity={3.2}
-        color="#fff6ea"
+        intensity={theme.sunIntensity}
+        color={theme.sun}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
-        shadow-radius={4}
+        shadow-radius={theme.shadowRadius}
+        shadow-intensity={theme.shadowIntensity}
         shadow-camera-left={-65}
         shadow-camera-right={65}
         shadow-camera-top={65}
