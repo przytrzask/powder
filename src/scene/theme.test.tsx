@@ -47,29 +47,31 @@ const FIXED = ['#3a86ff', '#6ac46a', '#8e5bd6', '#d62839', '#e63946', '#f4a261',
 
 const hex = (c: THREE.Color) => `#${c.getHexString()}`
 
-/** A theme of nothing but this one colour and this one number. */
-const flat = (c: string, n: number): Theme => ({
-  snow: c,
-  horizon: c,
-  sun: c,
-  sunIntensity: n,
-  sunOffset: [n, n, n],
-  skyLight: c,
-  groundLight: c,
-  skyLightIntensity: n,
-  shadowIntensity: n,
-  shadowRadius: n,
-  trees: [c, c, c, c],
-  trunk: c,
-  rock: c,
-  deck: c,
-  gates: { red: c, second: c },
-  pole: c,
-  runIn: { small: c, medium: c, big: c },
-  lift: { pole: c, arm: c, head: c, cable: c, chair: c },
-  track: c,
-  spray: c,
-})
+/** A theme with a colour and a number of its own for every field, so nothing can read the wrong one unnoticed. */
+const DISTINCT: Theme = {
+  snow: '#000001',
+  trees: ['#000002', '#000003', '#000004', '#000005'],
+  trunk: '#000006',
+  rock: '#000007',
+  deck: '#000008',
+  gates: { red: '#000009', second: '#000010' },
+  pole: '#000011',
+  runIn: { small: '#000012', medium: '#000013', big: '#000014' },
+  lift: { pole: '#000015', arm: '#000016', head: '#000017', cable: '#000018', chair: '#000019' },
+  track: '#000020',
+  spray: '#000021',
+  horizon: '#000022',
+  sun: '#000023',
+  sunIntensity: 1,
+  sunOffset: [2, 3, 4],
+  skyLight: '#000024',
+  groundLight: '#000025',
+  skyLightIntensity: 5,
+  shadowIntensity: 6,
+  shadowRadius: 7,
+}
+/** What the meshes of `DISTINCT` are drawn with: everything up to `spray`. */
+const MESH_COLORS = Array.from({ length: 21 }, (_, i) => `#${String(i + 1).padStart(6, '0')}`)
 
 /** The colours a mesh is drawn with: baked into its geometry, or its material's. The checkered finish has a texture instead. */
 function colorsOf(o: THREE.Object3D) {
@@ -136,11 +138,11 @@ afterEach(() => {
 describe('the theme', () => {
   it('sets every colour and light in the scene, except the rainbow stripes and the finish banner', () => {
     expect(look().colors).toContain(THEMES.today.trunk)
-    swap(flat('#010203', 7))
+    swap(DISTINCT)
     expect(look()).toEqual({
-      colors: ['#010203', ...FIXED],
-      lights: ['#010203', '#010203', 7, '#010203', 7, 7, 7, 7, 7, 7],
-      air: ['#010203', '#010203'],
+      colors: [...MESH_COLORS, ...FIXED],
+      lights: ['#000024', '#000025', 5, '#000023', 1, 6, 7, 2, 3, 4],
+      air: ['#000022', '#000022'],
     })
   })
 
