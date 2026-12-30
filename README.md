@@ -46,7 +46,7 @@ Skiers are built in Blender by scripts, one per character — one mesh per anima
 /Applications/Blender.app/Contents/MacOS/Blender -b -P art/skier.py
 ```
 
-Pick the skier on the title screen. To add a character, copy a script, change the look, and add its id to `CHARACTERS` in `src/game/store.ts`.
+Pick the skier on the title screen, next to the camera and the time of day (Sunset or Morning). To add a character, copy a script, change the look, and add its id to `CHARACTERS` in `src/game/store.ts`.
 
 Each script writes its `.glb`, `art/<name>.blend` and preview renders `art/preview-<name>-*.png`. To tweak by hand, open the `.blend`, keep the object names and origins, then File → Export → glTF 2.0 (.glb) with Data → Mesh → Vertex Color set to _Active_. Re-running the script overwrites hand edits.
 

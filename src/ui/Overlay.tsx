@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { SCORE } from '../game/config'
 import { startRun } from '../game/runtime'
-import { CAMERA_MODES, CHARACTERS, type Option, sendPhase, useGame } from '../game/store'
+import { CAMERA_MODES, CHARACTERS, type Option, sendPhase, TIMES_OF_DAY, useGame } from '../game/store'
 import { attachMenuKeys } from './menuKeys'
 import { Screen } from './Screen'
 
@@ -95,6 +95,12 @@ function CameraPicker() {
   return <Picker label="Camera" options={CAMERA_MODES} value={camera} onChange={setCamera} />
 }
 
+function TimeOfDayPicker() {
+  const timeOfDay = useGame((s) => s.timeOfDay)
+  const setTimeOfDay = useGame((s) => s.setTimeOfDay)
+  return <Picker label="Time of day" options={TIMES_OF_DAY} value={timeOfDay} onChange={setTimeOfDay} />
+}
+
 function CharacterPicker() {
   const character = useGame((s) => s.character)
   const setCharacter = useGame((s) => s.setCharacter)
@@ -159,6 +165,7 @@ function Menu() {
       <div className="hint">or press Enter</div>
       <CharacterPicker />
       <CameraPicker />
+      <TimeOfDayPicker />
       <div className="controls">
         {CONTROLS.map(([k, v]) => (
           <div key={v}>

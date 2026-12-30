@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 
+import { type TimeOfDay, useGame } from '../game/store'
+
 /** Every colour and light the scene draws with, except the skiers, the rainbow stripes and the finish banner. */
 export type Theme = {
   snow: string
@@ -63,13 +65,15 @@ const sunset: Theme & Upcoming = {
   skySunHeight: 8.5,
   sun: '#ffb074',
   sunIntensity: 3.6,
-  sunOffset: [56, 31, 12],
+  // any less downhill and a tree's shadow lies across the run-in of the second kicker
+  sunOffset: [53, 31, 22],
   skyLight: '#9b9ee0',
   groundLight: '#5a5090',
   skyLightIntensity: 1.7,
   shadowIntensity: 0.72,
   shadowRadius: 7,
-  trees: ['#1a3343', '#1c394a', '#234455', '#2b5061'],
+  // light enough for the dark skier to show in front of them
+  trees: ['#36596c', '#3a6075', '#437083', '#4e7d90'],
   treeSnow: '#f3dde0',
   trunk: '#3a2a35',
   rock: '#605374',
@@ -120,12 +124,15 @@ const morning: Theme & Upcoming = {
   spray: '#f3f8ff',
 }
 
-/** `morning` is what players see; `sunset` waits for the setting that offers it (#58). */
-export const THEMES = { sunset, morning }
+export const THEMES = { sunset, morning } satisfies Record<TimeOfDay, Theme>
 
-/** The theme being drawn. Read it with this hook, so the scene follows when it changes; swap it with `setTheme`. */
-export const useTheme = create<Theme>(() => THEMES.morning)
+/** The theme being drawn: the one of the chosen time of day. Read it with this hook, so the scene follows when it changes. */
+export const useTheme = create<Theme>(() => THEMES[useGame.getState().timeOfDay])
 
 export function setTheme(theme: Theme) {
   useTheme.setState(theme, true)
 }
+
+useGame.subscribe(({ timeOfDay }, previous) => {
+  if (timeOfDay !== previous.timeOfDay) setTheme(THEMES[timeOfDay])
+})

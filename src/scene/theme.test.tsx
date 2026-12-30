@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CameraMode } from '../game/store'
+import type { CameraMode, TimeOfDay } from '../game/store'
 import type { Theme } from './theme'
 
 vi.hoisted(() => {
@@ -135,6 +135,13 @@ const swap = (theme: Theme) => {
   advance(1)
 }
 
+const pickTime = (timeOfDay: TimeOfDay) => {
+  act(() => {
+    useGame.getState().setTimeOfDay(timeOfDay)
+  })
+  advance(1)
+}
+
 /** Everything in the scene that a theme sets, as plain data. */
 function look() {
   const colors = new Set<string>()
@@ -174,8 +181,30 @@ afterEach(() => {
 })
 
 describe('the theme', () => {
-  it('starts as morning', () => {
-    expect(useTheme.getInitialState()).toBe(THEMES.morning)
+  it.each(Object.entries(THEMES))('%s casts shadows less than twice as long as a tree is high', (_name, { sunOffset: [x, y, z] }) => {
+    expect(Math.hypot(x, z) / y).toBeLessThan(1.9)
+  })
+
+  it('starts as sunset', () => {
+    expect(useTheme.getInitialState()).toBe(THEMES.sunset)
+  })
+
+  it('follows the time of day in the running scene, and nothing else', () => {
+    // `beforeEach` leaves the scene in the morning's colours
+    pickTime('morning')
+    pickTime('sunset')
+    const sunset = look()
+    expect(sunset.air).toEqual([THEMES.sunset.horizon, THEMES.sunset.horizon])
+    pickTime('morning')
+    expect(look().air).toEqual([THEMES.morning.horizon, THEMES.morning.horizon])
+    pickTime('sunset')
+    expect(look()).toEqual(sunset)
+    // the HUD updates the game's store 20 times a second
+    const theme = useTheme.getState()
+    act(() => {
+      useGame.setState({ hud: { time: 1, distance: 2, speed: 3, style: 4 } })
+    })
+    expect(useTheme.getState()).toBe(theme)
   })
 
   it('sets every colour and light in the scene, except the rainbow stripes and the finish banner', () => {

@@ -4,6 +4,8 @@
   pointer-events: none;
   font-family: 'SF Mono', ui-monospace, Menlo, monospace;
   color: #eef2f8;
+  /* round the messages drawn straight on the scene: keeps them readable on the skier and the forest too */
+  --glow: 0 0 2px #fff, 0 0 5px rgba(255, 255, 255, 0.95), 0 0 12px rgba(255, 255, 255, 0.8);
 }
 
 .card {
@@ -61,7 +63,7 @@
   transform: translateX(-50%);
   text-align: center;
   color: #1d2533;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+  text-shadow: var(--glow);
 }
 
 .combo-tricks {
@@ -95,7 +97,7 @@
   text-align: center;
   animation: pop 1.8s ease-out forwards;
   color: #1d2533;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  text-shadow: var(--glow);
 }
 
 .toast small {
@@ -263,7 +265,7 @@ kbd {
   font-size: 18px;
   font-weight: 700;
   color: #1d2533;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  text-shadow: var(--glow);
   opacity: 0.85;
 }
 
