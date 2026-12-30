@@ -96,7 +96,7 @@ const morning: Theme & Upcoming = {
   skySunHeight: 14,
   sun: '#fff0d2',
   sunIntensity: 3.1,
-  sunOffset: [52, 31, -17],
+  sunOffset: [46, 31, -30],
   skyLight: '#a8cef5',
   groundLight: '#4b73ad',
   skyLightIntensity: 1.6,
