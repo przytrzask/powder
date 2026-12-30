@@ -5,11 +5,11 @@ import { Facets, type Point } from './facets'
 import type { Theme } from './theme'
 
 // The boulders as drawn, in three shapes. Each is as high as what you crash into (ROCK_HEIGHT in game/course.ts)
-// and as wide as the others; rock.test.ts fails if they stop matching.
+// and about as wide as the others; rock.test.ts fails if they stop matching.
 
 const TOP = 0.57
 const REACH = 1.05
-const FOOT = -0.45 // sunk into the snow, so that no edge hangs over a dip
+const FOOT = -0.6 // deep enough in the snow that no rock you can reach stands clear of a dip (rock.test.ts)
 /** How much of a rock's top, seen from above, snow may cover. More, and it fades into the white around it. */
 const SNOW_SHARE = 0.15
 
@@ -57,7 +57,7 @@ function lumpFaces({ seed, cuts, top = TOP, reach = REACH, x = 0, z = 0 }: Lump)
   const wide = Math.max(...points.map((p) => Math.hypot(p.x, p.z)))
   const placed = points.map((p): Point => [
     (p.x / wide) * reach + x,
-    p.y > 0 ? (p.y / high) * top : Math.max(FOOT, p.y * 0.6),
+    p.y > 0 ? (p.y / high) * top : Math.max(FOOT, p.y),
     (p.z / wide) * reach + z,
   ])
 
@@ -65,7 +65,7 @@ function lumpFaces({ seed, cuts, top = TOP, reach = REACH, x = 0, z = 0 }: Lump)
   for (let i = 0; i + 2 < placed.length; i += 3) {
     const corner = placed.slice(i, i + 3)
     const [a, b, c] = corner.map((p) => new THREE.Vector3(...p))
-    if (!a || !b || !c || Math.max(a.y, b.y, c.y) <= -0.2) continue // under the snow
+    if (!a || !b || !c || Math.max(a.y, b.y, c.y) <= FOOT) continue // the bottom
     const normal = b.clone().sub(a).cross(c.clone().sub(a))
     const fromAbove = Math.max(0, normal.y / 2)
     normal.normalize()

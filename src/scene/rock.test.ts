@@ -7,6 +7,7 @@ import { unpackInput } from '../game/replay'
 import { createSim, stepSim } from '../game/sim'
 import { createTerrain, terrainHeight } from '../game/terrain'
 import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
+import { drawnSnowHeight } from './snowMesh'
 
 const course = generateCourse(COURSE.seed)
 const rocks = course.obstacles.filter((o) => o.kind === 'rock')
@@ -93,6 +94,26 @@ describe('rocks', () => {
     expect(rideAt(rock, 14)).toBe('clear')
     for (const o of reachable) expect(rideAt(o, null)).toBe('crash')
   })
+})
+
+it('rocks stand in the drawn snow, with no gap under them, bumps included', () => {
+  const up = new THREE.Vector3(0, 1, 0)
+  for (const o of reachable) {
+    const shape = SHAPES[rockShape(o)]
+    if (!shape) throw new Error('a rock without a shape')
+    const pos = shape.geometry.getAttribute('position')
+    const place = new THREE.Matrix4().compose(
+      new THREE.Vector3(o.x, terrainHeight(o.x, o.z), o.z),
+      new THREE.Quaternion().setFromAxisAngle(up, o.rot),
+      rockScale(o),
+    )
+    for (let i = 0; i < pos.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(pos, i)
+      if (p.y > shape.box.min.y + 1e-6) continue
+      p.applyMatrix4(place)
+      expect(p.y, `rock at x ${o.x}, z ${o.z}`).toBeLessThan(drawnSnowHeight(p.x, p.z) + 0.02)
+    }
+  }
 })
 
 describe.each(SHAPES)('rock shape $shape', ({ shape, geometry, box }) => {

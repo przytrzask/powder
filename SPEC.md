@@ -17,7 +17,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - White/blue-shadowed snow with mogul bumps, low sun → long soft shadows. Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
 - All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes and the finish banner. Fog and horizon share one colour. Players see the `today` theme; `sunset` and `morning` are there as data, and in `pnpm dev` `__powderTheme('sunset')` in the browser console switches the running scene
 - Low-poly pines, slalom gate flags, decorative chairlift
-- Dark faceted boulders in three shapes, equally high and wide, with snow on at most a fifth of their top, so they stand out from the snow they lie in: at least 3:1 in typical contrast, in both cameras
+- Dark faceted boulders in three shapes, equally high and about equally wide, with snow on at most a fifth of their top, so they stand out from the snow they lie in: at least 3:1 in typical contrast, in both cameras
 - Kickers: a coloured deck with a dark rim along both sides and the lip and arrows that point over it, all painted in the slope that is ridden; packed snow at the sides, rainbow stripes under the lip
 - A soft dark mark on the snow under trees and rocks, made of the drawn snow's own triangles
 - Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
