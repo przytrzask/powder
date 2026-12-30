@@ -5,7 +5,7 @@
   font-family: 'SF Mono', ui-monospace, Menlo, monospace;
   color: #eef2f8;
   /* round the messages drawn straight on the scene: keeps them readable on the skier and the forest too */
-  --glow: 0 0 2px #fff, 0 0 5px rgba(255, 255, 255, 0.95), 0 0 12px rgba(255, 255, 255, 0.8);
+  --glow: 0 0 2px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 12px rgba(255, 255, 255, 0.8);
 }
 
 .card {
