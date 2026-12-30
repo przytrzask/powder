@@ -13,9 +13,11 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - Camera modes (C / title & pause screens, remembered in localStorage):
   - Classic: near top-down with slight tilt, narrow FOV; skier in upper third of screen, downhill = screen bottom
-  - Chase: third person behind the skier, follows the heading (not spins/flips), fog hides the map edge; ←/→ stay screen-relative
+  - Chase: third person behind the skier, follows the heading (not spins/flips), under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative
 - White/blue-shadowed snow with mogul bumps, low sun → long soft shadows. Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
-- All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes and the finish banner. Fog and horizon share one colour. Players see the `today` theme; `sunset` and `morning` are there as data, and in `pnpm dev` `__powderTheme('sunset')` in the browser console switches the running scene
+- All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes and the finish banner. Players see the `today` theme; `sunset` and `morning` are there as data, and in `pnpm dev` `__powderTheme('sunset')` in the browser console switches the running scene
+- Sky (`src/scene/Sky.tsx`, chase only: classic never sees it): a gradient from the horizon to the sky colour, a sun with a glow, a few flat clouds, and three rings of faceted peaks about 3–5°, 5–9° and 7–12° high, near to far. They are about 40% lower straight downhill, where the next gates appear, and fade into the horizon at their feet. The sun is painted lower and further ahead than the light is (at most 47° to the side), or the camera would rarely see it
+- Fog takes the horizon's colour and warms towards the sun, the same for every object (`src/scene/air.ts` changes three's fog shader), and the snow runs on flat past the map as far as fog lets anyone see. So snow, fog, mountains and sky meet without a line. Fog is mixed after tone mapping, in screen colours, and the sky is written the same way
 - Low-poly pines, snowy boulders, slalom gate flags, rainbow-striped jump ramps, decorative chairlift
 - Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
 - Finish: a checkered strip on the snow where the clock stops, under an upright checkered banner with a red FINISH sign facing uphill. Fog doesn't fade the banner, so the chase camera sees it from well over 100 m

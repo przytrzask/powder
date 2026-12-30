@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { CameraMode } from '../game/store'
 import type { Theme } from './theme'
 
 vi.hoisted(() => {
@@ -22,6 +23,7 @@ vi.mock(import('@react-three/fiber'), async (original) => ({
 }))
 vi.mock('./Skier', () => ({ Skier: () => null }))
 
+const { useGame } = await import('../game/store')
 const { createTestRoot } = await import('./testRoot')
 const { setTheme, THEMES } = await import('./theme')
 const { World } = await import('./World')
@@ -40,6 +42,7 @@ extend({
   Mesh: THREE.Mesh,
   MeshStandardMaterial: THREE.MeshStandardMaterial,
   PlaneGeometry: THREE.PlaneGeometry,
+  ShaderMaterial: THREE.ShaderMaterial,
 })
 
 /** Colours that are the same in every theme: the finish posts and the rainbow under the kickers. */
@@ -61,6 +64,10 @@ const DISTINCT: Theme = {
   track: '#000020',
   spray: '#000021',
   horizon: '#000022',
+  skyTop: '#000026',
+  glow: '#000027',
+  mountains: ['#000028', '#000029', '#000030'],
+  skySunHeight: 20,
   sun: '#000023',
   sunIntensity: 1,
   sunOffset: [2, 3, 4],
@@ -75,7 +82,7 @@ const MESH_COLORS = Array.from({ length: 21 }, (_, i) => `#${String(i + 1).padSt
 
 /** The colours a mesh is drawn with: baked into its geometry, or its material's. The checkered finish has a texture instead. */
 function colorsOf(o: THREE.Object3D) {
-  if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments)) return []
+  if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments) || o.material instanceof THREE.ShaderMaterial) return []
   const geometry: unknown = o.geometry
   const material: unknown = o.material
   if (material instanceof THREE.MeshStandardMaterial && material.map) return []
@@ -86,6 +93,18 @@ function colorsOf(o: THREE.Object3D) {
   }
   if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.LineBasicMaterial) return [hex(material.color)]
   throw new Error(`${o.type} has a material this test can't read`)
+}
+
+/** The sky's colours: what its shaders get. Mountains and clouds are baked into a mesh, see skyShapes.test.ts. */
+function skyColors(o: THREE.Object3D) {
+  const material: unknown = o instanceof THREE.Mesh ? o.material : null
+  if (!(material instanceof THREE.ShaderMaterial)) return []
+  return ['horizon', 'skyTop', 'airGlow'].map((name) => {
+    const value: unknown = material.uniforms[name]?.value
+    const color = value instanceof Float32Array ? new THREE.Color().fromArray(value) : value
+    // display values, as written on screen
+    return color instanceof THREE.Color ? hex(color.clone().convertSRGBToLinear()) : `${name} is missing`
+  })
 }
 
 let root: Awaited<ReturnType<typeof createTestRoot>>
@@ -103,8 +122,10 @@ const swap = (theme: Theme) => {
 function look() {
   const colors = new Set<string>()
   const lights: unknown[] = []
+  const sky: string[] = []
   scene.traverse((o) => {
     for (const c of colorsOf(o)) colors.add(c)
+    sky.push(...skyColors(o))
     if (o instanceof THREE.HemisphereLight) lights.push(hex(o.color), hex(o.groundColor), o.intensity)
     if (o instanceof THREE.DirectionalLight) {
       const offset = o.position.clone().sub(o.target.position)
@@ -113,7 +134,7 @@ function look() {
   })
   const { background, fog } = scene
   const air = [background instanceof THREE.Color && hex(background), fog && hex(fog.color)]
-  return { colors: [...colors].toSorted(), lights, air }
+  return { colors: [...colors].toSorted(), lights, air, sky }
 }
 
 /** Every tree, rock and snow chunk: which mesh draws it, and where. */
@@ -143,6 +164,8 @@ describe('the theme', () => {
       colors: [...MESH_COLORS, ...FIXED],
       lights: ['#000024', '#000025', 5, '#000023', 1, 6, 7, 2, 3, 4],
       air: ['#000022', '#000022'],
+      // the dome, then clouds and mountains
+      sky: ['#000022', '#000026', '#000027', '#000022', '#000026', '#000027'],
     })
   })
 
@@ -151,8 +174,9 @@ describe('the theme', () => {
     const places = instances()
     for (const theme of [THEMES.sunset, THEMES.morning]) {
       swap(theme)
-      const { colors, air } = look()
+      const { colors, air, sky } = look()
       expect(air).toEqual([theme.horizon, theme.horizon])
+      expect(sky.slice(0, 3)).toEqual([theme.horizon, theme.skyTop, theme.glow])
       expect(colors).toEqual(expect.arrayContaining([theme.snow, theme.rock, theme.trunk, ...theme.trees]))
       expect(colors).not.toContain(THEMES.today.trunk)
     }
@@ -161,13 +185,41 @@ describe('the theme', () => {
     expect(instances() === places, 'trees and rocks stay where they were').toBe(true)
   })
 
-  it('frees the trees it replaces', () => {
-    const trees = scene.children.find((o) => o instanceof THREE.InstancedMesh)
-    const geometry: unknown = trees?.geometry
-    if (!(geometry instanceof THREE.BufferGeometry)) throw new TypeError('no trees in the scene')
+  it('frees the trees and mountains it replaces', () => {
     const freed = vi.fn<() => void>()
-    geometry.addEventListener('dispose', freed)
+    const mountains = scene.getObjectByName('mountains')
+    for (const o of [scene.children.find((c) => c instanceof THREE.InstancedMesh), mountains]) {
+      const geometry: unknown = o instanceof THREE.Mesh ? o.geometry : null
+      if (!(geometry instanceof THREE.BufferGeometry)) throw new TypeError('no trees or no mountains in the scene')
+      geometry.addEventListener('dispose', freed)
+    }
     swap(THEMES.sunset)
-    expect(freed).toHaveBeenCalledTimes(1)
+    expect(freed).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('the sky', () => {
+  it('is drawn in chase only: classic never sees it', () => {
+    const inView = (camera: CameraMode) => {
+      act(() => {
+        useGame.setState({ camera })
+      })
+      for (let i = 0; i < 60; i++) advance((time += 0.05))
+      const sky = scene.getObjectByName('sky')
+      return sky?.visible
+    }
+    let time = 1
+    expect(inView('classic')).toBe(false)
+    expect(inView('chase')).toBe(true)
+    expect(inView('classic')).toBe(false)
+  })
+
+  it('costs two draw calls and casts no shadow', () => {
+    const drawn: THREE.Object3D[] = []
+    scene.getObjectByName('sky')?.traverse((o) => {
+      if (o instanceof THREE.Mesh) drawn.push(o)
+    })
+    expect(drawn).toHaveLength(2)
+    expect(drawn.some((o) => o.castShadow)).toBe(false)
   })
 })

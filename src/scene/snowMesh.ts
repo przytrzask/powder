@@ -11,7 +11,48 @@ const ROWS = Math.round(LENGTH / 1.5)
 const CELL_X = WIDTH / COLUMNS
 const CELL_Z = LENGTH / ROWS
 
-/** The snow as drawn: `terrainHeight` sampled every ~1.5 m, flat triangles in between. */
+// Beyond the slope the snow levels off within the first of these distances (m) and runs on flat to the second, further
+// than fog lets anyone see, so its edge never shows against the sky.
+const APRON = [12, 450] as const
+
+/** Joins coarse, flat snow to the outline of the grid, without touching the grid itself. */
+function addApron(grid: THREE.BufferGeometry) {
+  const row = COLUMNS + 1
+  // counter-clockwise from above; `x`, `z`: which way is out
+  const outline = [
+    ...Array.from({ length: ROWS + 1 }, (_, i) => ({ vertex: i * row, x: -1, z: 0 })),
+    ...Array.from({ length: COLUMNS + 1 }, (_, i) => ({ vertex: ROWS * row + i, x: 0, z: 1 })),
+    ...Array.from({ length: ROWS + 1 }, (_, i) => ({ vertex: (ROWS - i) * row + COLUMNS, x: 1, z: 0 })),
+    ...Array.from({ length: COLUMNS + 1 }, (_, i) => ({ vertex: COLUMNS - i, x: 0, z: -1 })),
+  ]
+  const pos = grid.getAttribute('position')
+  const normal = grid.getAttribute('normal')
+  const positions = [...pos.array]
+  const normals = [...normal.array]
+  for (const { vertex } of outline) {
+    positions.push(pos.getX(vertex), pos.getY(vertex), pos.getZ(vertex))
+    normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex))
+  }
+  for (const distance of APRON)
+    for (const { vertex, x, z } of outline) {
+      positions.push(pos.getX(vertex) + x * distance, 0, pos.getZ(vertex) + z * distance)
+      normals.push(0, 1, 0)
+    }
+  const n = outline.length
+  const index = [...(grid.getIndex()?.array ?? [])]
+  for (let ring = pos.count; ring < pos.count + APRON.length * n; ring += n)
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [ring + i, ring + ((i + 1) % n)]
+      index.push(a, a + n, b, a + n, b + n, b)
+    }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  g.setIndex(index)
+  return g
+}
+
+/** The snow as drawn: `terrainHeight` sampled every ~1.5 m, flat triangles in between, and an apron around it. */
 export function snowGeometry() {
   const g = new THREE.PlaneGeometry(WIDTH, LENGTH, COLUMNS, ROWS)
   g.rotateX(-Math.PI / 2)
@@ -19,7 +60,7 @@ export function snowGeometry() {
   const pos = g.getAttribute('position')
   for (let i = 0; i < pos.count; i++) pos.setY(i, terrainHeight(pos.getX(i), pos.getZ(i)))
   g.computeVertexNormals()
-  return g
+  return addApron(g)
 }
 
 /**

@@ -5,6 +5,11 @@ export type Theme = {
   snow: string
   /** the far edge of the view and the fog: one colour, so distance melts into the sky */
   horizon: string
+  /** the sky overhead, the sky and fog around the sun, the mountains near to far, and how high the sun is painted (degrees) */
+  skyTop: string
+  glow: string
+  mountains: [string, string, string]
+  skySunHeight: number
   sun: string
   sunIntensity: number
   /** from the point looked at towards the sun; downhill is +z, screen left in chase is +x */
@@ -34,13 +39,8 @@ export type Theme = {
   spray: string
 }
 
-/** Colours of things that aren't drawn yet, for the sky (#54), rocks, kickers and pines (#25) and carved tracks. */
+/** Colours of things that aren't drawn yet, for rocks, kickers and pines (#25) and carved tracks. */
 type Upcoming = {
-  skyTop: string
-  /** sky and fog around the sun */
-  glow: string
-  /** near to far */
-  mountains: [string, string, string]
   treeSnow: string
   rockSnow: string
   deckRim: string
@@ -55,6 +55,10 @@ const LIFT_HEAD = '#f2c230'
 const today: Theme = {
   snow: '#ffffff',
   horizon: '#e9eff7',
+  skyTop: '#6fa3dc',
+  glow: '#f1ebe2',
+  mountains: ['#a3b9d6', '#b7c9e0', '#c8d6e8'],
+  skySunHeight: 14,
   sun: '#fff6ea',
   sunIntensity: 3.2,
   sunOffset: [40, 30, -26],
@@ -77,9 +81,11 @@ const today: Theme = {
 
 const sunset: Theme & Upcoming = {
   snow: '#fff0e6',
-  skyTop: '#4d4a9e',
   horizon: '#efb5a4',
+  skyTop: '#4d4a9e',
   glow: '#ffc894',
+  mountains: ['#8a6f9f', '#ad86a5', '#d09ea6'],
+  skySunHeight: 8.5,
   sun: '#ffb074',
   sunIntensity: 3.6,
   sunOffset: [56, 31, 12],
@@ -102,15 +108,16 @@ const sunset: Theme & Upcoming = {
   track: '#9a8fc4',
   trackEdge: '#fff3e6',
   spray: '#fbeef2',
-  mountains: ['#8a6f9f', '#ad86a5', '#d09ea6'],
   contact: '#6a5f9c',
 }
 
 const morning: Theme & Upcoming = {
   snow: '#fbfdff',
-  skyTop: '#2b78cc',
   horizon: '#bad8f2',
+  skyTop: '#2b78cc',
   glow: '#fff3ea',
+  mountains: ['#7fa6cf', '#98bade', '#abcbe9'],
+  skySunHeight: 14,
   sun: '#fff0d2',
   sunIntensity: 3.1,
   sunOffset: [52, 31, -17],
@@ -133,7 +140,6 @@ const morning: Theme & Upcoming = {
   track: '#7fa3d2',
   trackEdge: '#ffffff',
   spray: '#f3f8ff',
-  mountains: ['#7fa6cf', '#98bade', '#abcbe9'],
   contact: '#5a7ba8',
 }
 

@@ -8,6 +8,7 @@ import { GameLoop } from './GameLoop'
 import { Obstacles } from './Obstacles'
 import { Skier } from './Skier'
 import { FallbackSkier, SkierModelBoundary } from './SkierFallback'
+import { Sky } from './Sky'
 import { SnowPuffs } from './SnowPuffs'
 import { Terrain } from './Terrain'
 import { setTheme, THEMES, useTheme } from './theme'
@@ -60,6 +61,7 @@ function Scene() {
         shadow-camera-near={1}
         shadow-camera-far={180}
       />
+      <Sky />
       <Terrain />
       <Obstacles />
       <Features />
