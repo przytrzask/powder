@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { COURSE, LOOP } from '../game/config'
@@ -5,7 +6,7 @@ import { generateCourse, type Obstacle } from '../game/course'
 import { unpackInput } from '../game/replay'
 import { createSim, stepSim } from '../game/sim'
 import { createTerrain, terrainHeight } from '../game/terrain'
-import { rockGeometry, rockScale } from './rock'
+import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
 
 const course = generateCourse(COURSE.seed)
 const rocks = course.obstacles.filter((o) => o.kind === 'rock')
@@ -14,11 +15,14 @@ const onEdge = (o: Obstacle) => Math.abs(o.x) > COURSE.corridor
 const reachable = rocks.filter((o) => Math.abs(o.x) < COURSE.corridor + 3)
 const idle = unpackInput(0)
 
-const geometry = rockGeometry()
-geometry.computeBoundingBox()
-const geometryTop = geometry.boundingBox?.max.y ?? Number.NaN
+const SHAPES = Array.from({ length: ROCK_SHAPES }, (_, shape) => {
+  // snow in pure white, to tell it from the stone
+  const geometry = rockGeometry(shape, { rock: '#808080', rockSnow: '#ffffff' })
+  geometry.computeBoundingBox()
+  return { shape, geometry, box: geometry.boundingBox ?? new THREE.Box3() }
+})
 /** Top of the drawn rock above the snow it stands on. */
-const drawnHeight = (o: Obstacle) => geometryTop * rockScale(o).y
+const drawnHeight = (o: Obstacle) => (SHAPES[rockShape(o)]?.box.max.y ?? Number.NaN) * rockScale(o).y
 
 /** One sim step with the skis `above` the top of the drawn rock, `dx`/`dz` from its centre, in the snow of the course with these kickers. */
 function crashesAt(o: Obstacle, above: number, dx: number, dz: number, ramps = course.ramps, snow = terrainHeight) {
@@ -88,5 +92,41 @@ describe('rocks', () => {
     if (!rock) throw new Error('the rock at x 17.8, 234 m has moved')
     expect(rideAt(rock, 14)).toBe('clear')
     for (const o of reachable) expect(rideAt(o, null)).toBe('crash')
+  })
+})
+
+describe.each(SHAPES)('rock shape $shape', ({ shape, geometry, box }) => {
+  /** What a grid of rays from straight above meets, higher than the snow around the rock. */
+  const fromAbove = () => {
+    const mesh = new THREE.Mesh(geometry)
+    const color = geometry.getAttribute('color')
+    const step = 0.05
+    let [stone, snow] = [0, 0]
+    for (let x = -1.3; x <= 1.3; x += step) {
+      for (let z = -1.3; z <= 1.3; z += step) {
+        const [hit] = new THREE.Raycaster(new THREE.Vector3(x, 5, z), new THREE.Vector3(0, -1, 0)).intersectObject(mesh)
+        if (!hit?.face || hit.point.y <= 0) continue
+        if (color.getX(hit.face.a) === 1) snow++
+        else stone++
+      }
+    }
+    return { area: (stone + snow) * step ** 2, snow: snow / (stone + snow) }
+  }
+
+  it('is found all over the course', () => {
+    expect(reachable.filter((o) => rockShape(o) === shape).length).toBeGreaterThan(reachable.length / 6)
+  })
+
+  it('is as wide as the one shape there used to be, so the circle you hit still fits', () => {
+    // that one was 1.91 m by 1.89 m and covered 2.68 m²
+    const size = box.getSize(new THREE.Vector3())
+    for (const width of [size.x, size.z]) expect(Math.abs(width - 1.9)).toBeLessThan(0.2)
+    expect(Math.abs(fromAbove().area - 2.68)).toBeLessThan(0.3)
+  })
+
+  it('carries some snow, on at most a fifth of its top', () => {
+    const { snow } = fromAbove()
+    expect(snow).toBeGreaterThan(0.08)
+    expect(snow).toBeLessThanOrEqual(0.2)
   })
 })

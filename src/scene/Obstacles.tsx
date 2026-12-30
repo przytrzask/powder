@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Obstacle } from '../game/course'
 import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
-import { rockGeometry, rockScale } from './rock'
+import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
+import { SnowMarks } from './SnowMarks'
 import { type Theme, useTheme } from './theme'
 
 function colored(g: THREE.BufferGeometry, color: string) {
@@ -49,9 +50,29 @@ function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, items: O
 
 const treeScale = (o: Obstacle) => new THREE.Vector3(o.scale, o.scale * 1.05, o.scale)
 
+/** The rocks of one shape. */
+function Rocks({ shape }: { shape: number }) {
+  const rocks = useMemo(() => course.obstacles.filter((o) => o.kind === 'rock' && rockShape(o) === shape), [shape])
+  const rock = useTheme((t) => t.rock)
+  const rockSnow = useTheme((t) => t.rockSnow)
+  const geometry = useMemo(() => rockGeometry(shape, { rock, rockSnow }), [shape, rock, rockSnow])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+    },
+    [geometry],
+  )
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useInstances(ref, rocks, rockScale)
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, rocks.length]} geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors flatShading roughness={1} />
+    </instancedMesh>
+  )
+}
+
 export function Obstacles() {
   const trees = useMemo(() => course.obstacles.filter((o) => o.kind === 'tree'), [])
-  const rocks = useMemo(() => course.obstacles.filter((o) => o.kind === 'rock'), [])
   const theme = useTheme()
   const treeGeo = useMemo(() => treeGeometry(theme.trunk, theme.trees), [theme.trunk, theme.trees])
   useEffect(
@@ -60,11 +81,8 @@ export function Obstacles() {
     },
     [treeGeo],
   )
-  const rockGeo = useMemo(() => rockGeometry(), [])
   const treeRef = useRef<THREE.InstancedMesh>(null)
-  const rockRef = useRef<THREE.InstancedMesh>(null)
   useInstances(treeRef, trees, treeScale)
-  useInstances(rockRef, rocks, rockScale)
 
   return (
     <>
@@ -72,9 +90,10 @@ export function Obstacles() {
       <instancedMesh ref={treeRef} args={[undefined, undefined, trees.length]} geometry={treeGeo} castShadow receiveShadow>
         <meshStandardMaterial vertexColors flatShading roughness={0.9} />
       </instancedMesh>
-      <instancedMesh ref={rockRef} args={[rockGeo, undefined, rocks.length]} castShadow receiveShadow>
-        <meshStandardMaterial color={theme.rock} flatShading roughness={1} />
-      </instancedMesh>
+      {Array.from({ length: ROCK_SHAPES }, (_, shape) => (
+        <Rocks key={shape} shape={shape} />
+      ))}
+      <SnowMarks />
     </>
   )
 }

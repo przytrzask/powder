@@ -43,3 +43,34 @@ export function drawnSnowHeight(x: number, z: number, height = terrainHeight) {
   const far = height(x0 + CELL_X, z0 + CELL_Z)
   return far + (down - far) * (1 - u) + (right - far) * (1 - v)
 }
+
+/** The drawn triangles around each spot, lying exactly in the snow; `uv` runs from 0 to 1 across the spot's circle. */
+export function snowPatches(spots: readonly { x: number; z: number; r: number }[], height = terrainHeight) {
+  const position: number[] = []
+  const uv: number[] = []
+  for (const { x, z, r } of spots) {
+    const corner = (column: number, row: number) => {
+      const cx = column * CELL_X - WIDTH / 2
+      const cz = row * CELL_Z + START
+      position.push(cx, height(cx, cz), cz)
+      uv.push(0.5 + (cx - x) / r / 2, 0.5 + (cz - z) / r / 2)
+    }
+    const lastRow = Math.floor((z + r - START) / CELL_Z)
+    const lastColumn = Math.floor((x + r + WIDTH / 2) / CELL_X)
+    for (let row = Math.floor((z - r - START) / CELL_Z); row <= lastRow; row++) {
+      for (let column = Math.floor((x - r + WIDTH / 2) / CELL_X); column <= lastColumn; column++) {
+        // the same split as in `drawnSnowHeight`
+        corner(column, row)
+        corner(column, row + 1)
+        corner(column + 1, row)
+        corner(column + 1, row)
+        corner(column, row + 1)
+        corner(column + 1, row + 1)
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  return g
+}
