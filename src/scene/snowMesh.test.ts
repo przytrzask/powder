@@ -5,6 +5,7 @@ import { CAMERA, COURSE } from '../game/config'
 import { terrainHeight } from '../game/terrain'
 import { snowGeometry } from './snowMesh'
 
+const HALF = (COURSE.width + 110) / 2 // where the bumps end
 const g = snowGeometry()
 const snow = new THREE.Mesh(g)
 const down = new THREE.Vector3(0, -1, 0)
@@ -36,13 +37,23 @@ it('runs on past where fog hides it, all around, so its edge never shows against
       }
 })
 
-it('is the same as ever on the slope, and joins the snow around it without a gap', () => {
-  const half = (COURSE.width + 110) / 2
-  expect(heightAt(half - 0.01, 700)).toBeCloseTo(terrainHeight(half, 700), 0)
+it('follows the bumps of the slope up to its sides', () => {
+  const pos = g.getAttribute('position')
+  let checked = 0
+  for (let i = 0; i < pos.count; i++) {
+    const [x, z] = [pos.getX(i), pos.getZ(i)]
+    if (Math.abs(x) > HALF + 0.001 || z < -120.001 || z > COURSE.length + 140.001) continue
+    if (Math.abs(pos.getY(i) - terrainHeight(x, z)) > 0.01) throw new Error(`${pos.getY(i)} m high at ${x}, ${z}`)
+    checked++
+  }
+  expect(checked).toBeGreaterThan(100_000)
+})
+
+it('joins the snow around the slope without a gap', () => {
   for (let z = -100; z < COURSE.length + 100; z += 149.3)
     for (const side of [-1, 1]) {
-      const inside = heightAt(side * (half - 0.001), z)
+      const inside = heightAt(side * (HALF - 0.001), z)
       expect(inside).toBeDefined()
-      expect(heightAt(side * (half + 0.001), z)).toBeCloseTo(inside ?? Number.NaN, 2)
+      expect(heightAt(side * (HALF + 0.001), z)).toBeCloseTo(inside ?? Number.NaN, 2)
     }
 })

@@ -3,9 +3,9 @@ import { create } from 'zustand'
 /** Every colour and light the scene draws with, except the skiers, the rainbow stripes and the finish banner. */
 export type Theme = {
   snow: string
-  /** the far edge of the view and the fog: one colour, so distance melts into the sky */
+  /** the far edge of the view and the fog, both warmer (`glow`) towards the sun, so distance melts into the sky */
   horizon: string
-  /** the sky overhead, the sky and fog around the sun, the mountains near to far, and how high the sun is painted (degrees) */
+  /** the sky overhead, sky and fog around the sun, the mountains near to far, and how high the sun is painted (degrees) */
   skyTop: string
   glow: string
   mountains: [string, string, string]

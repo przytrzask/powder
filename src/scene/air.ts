@@ -47,7 +47,7 @@ vec3 airAt(vec3 ray, vec3 horizon) {
 /** Makes three's own fog take its colour from `airAt`. Has to run before the first material compiles, so on import. */
 function tintFog() {
   const chunk = THREE.ShaderChunk
-  if (chunk.fog_pars_fragment.includes('airAt')) return // a hot reload in dev
+  if (chunk.fog_pars_fragment.includes('airAt')) return
   // `centroid`: at the edge of a long, flat triangle a pixel's middle can lie outside it, where depth and ray are far off
   // and the pixel would sparkle against the sky.
   const varyings = 'centroid varying float vFogDepth;\n\tcentroid varying vec3 vFogRay;'
@@ -59,3 +59,7 @@ function tintFog() {
   for (const shader of Object.values(THREE.ShaderLib)) if ('fogColor' in shader.uniforms) Object.assign(shader.uniforms, airUniforms)
 }
 tintFog()
+// Materials in use keep the shader and the uniforms they started with, so an edit here in dev needs a new page.
+import.meta.hot?.accept(() => {
+  window.location.reload()
+})
