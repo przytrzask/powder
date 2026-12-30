@@ -15,6 +15,28 @@ const CELL_Z = LENGTH / ROWS
 // than fog lets anyone see, so its edge never shows against the sky.
 const APRON = [12, 450] as const
 
+// Half the width of the square of snow that counts as "around" a point: a little over half a mogul.
+const AROUND = 4 // vertices, ~6 m
+
+/** How far each vertex of the grid stands above the average of the snow around it (m): crests above 0, hollows below. */
+function relief(heights: Float32Array) {
+  const row = COLUMNS + 1
+  // averaging along x, then along z, is the average over the square
+  let mean = heights
+  for (const { step, size, at } of [
+    { step: 1, size: row, at: (i: number) => i % row },
+    { step: row, size: ROWS + 1, at: (i: number) => Math.floor(i / row) },
+  ]) {
+    const from = mean
+    mean = from.map((_, i) => {
+      let sum = 0
+      for (let k = -AROUND; k <= AROUND; k++) sum += from[i + (THREE.MathUtils.clamp(at(i) + k, 0, size - 1) - at(i)) * step] ?? 0
+      return sum / (AROUND * 2 + 1)
+    })
+  }
+  return heights.map((h, i) => h - (mean[i] ?? h))
+}
+
 /** Joins coarse, flat snow to the outline of the grid, without touching the grid itself. */
 function addApron(grid: THREE.BufferGeometry) {
   const row = COLUMNS + 1
@@ -29,14 +51,17 @@ function addApron(grid: THREE.BufferGeometry) {
   const normal = grid.getAttribute('normal')
   const positions = [...pos.array]
   const normals = [...normal.array]
+  const reliefs = [...relief(Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i)))]
   for (const { vertex } of outline) {
     positions.push(pos.getX(vertex), pos.getY(vertex), pos.getZ(vertex))
     normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex))
+    reliefs.push(reliefs[vertex] ?? 0)
   }
   for (const distance of APRON)
     for (const { vertex, x, z } of outline) {
       positions.push(pos.getX(vertex) + x * distance, 0, pos.getZ(vertex) + z * distance)
       normals.push(0, 1, 0)
+      reliefs.push(0)
     }
   const n = outline.length
   const index = [...(grid.getIndex()?.array ?? [])]
@@ -48,11 +73,12 @@ function addApron(grid: THREE.BufferGeometry) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  g.setAttribute('relief', new THREE.Float32BufferAttribute(reliefs, 1))
   g.setIndex(index)
   return g
 }
 
-/** The snow as drawn: `terrainHeight` sampled every ~1.5 m, flat triangles in between, and an apron around it. */
+/** The snow as drawn: `terrainHeight` sampled every ~1.5 m, flat triangles in between, and an apron around it. `relief` is for its shading. */
 export function snowGeometry() {
   const g = new THREE.PlaneGeometry(WIDTH, LENGTH, COLUMNS, ROWS)
   g.rotateX(-Math.PI / 2)

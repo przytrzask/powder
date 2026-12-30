@@ -18,7 +18,7 @@ type Snow = ReturnType<typeof createTerrain>
 
 /** The kicker's mesh, standing where Features.tsx puts it. */
 function placeRamp(ramp: Ramp, snow: Snow) {
-  const mesh = new THREE.Mesh(rampGeometry(ramp, THEMES.today))
+  const mesh = new THREE.Mesh(rampGeometry(ramp, THEMES.morning))
   mesh.position.set(ramp.x, snow(ramp.x, ramp.z), ramp.z)
   mesh.updateMatrixWorld()
   return mesh

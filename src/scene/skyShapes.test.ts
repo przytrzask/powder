@@ -56,8 +56,8 @@ it('hangs the clouds above the peaks', () => {
 })
 
 it('takes every colour from the theme', () => {
-  const before = colors(skyShapes(THEMES.today))
-  const [a, b, c] = THEMES.today.mountains
+  const before = colors(skyShapes(THEMES.morning))
+  const [a, b, c] = THEMES.morning.mountains
   const other = '#102030'
   const changes = [
     { snow: other },
@@ -68,5 +68,5 @@ it('takes every colour from the theme', () => {
     { mountains: [a, other, c] as [string, string, string] },
     { mountains: [a, b, other] as [string, string, string] },
   ]
-  for (const change of changes) expect(colors(skyShapes({ ...THEMES.today, ...change }))).not.toEqual(before)
+  for (const change of changes) expect(colors(skyShapes({ ...THEMES.morning, ...change }))).not.toEqual(before)
 })

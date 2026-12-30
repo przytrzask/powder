@@ -27,7 +27,7 @@ const { useGame } = await import('../game/store')
 const { course } = await import('../game/course')
 const { ROCK_SHAPES } = await import('./rock')
 const { createTestRoot } = await import('./testRoot')
-const { setTheme, THEMES } = await import('./theme')
+const { setTheme, THEMES, useTheme } = await import('./theme')
 const { World } = await import('./World')
 // <Canvas> does this in the game
 extend({
@@ -43,6 +43,7 @@ extend({
   LineSegments: THREE.LineSegments,
   Mesh: THREE.Mesh,
   MeshBasicMaterial: THREE.MeshBasicMaterial,
+  MeshLambertMaterial: THREE.MeshLambertMaterial,
   MeshStandardMaterial: THREE.MeshStandardMaterial,
   PlaneGeometry: THREE.PlaneGeometry,
   ShaderMaterial: THREE.ShaderMaterial,
@@ -104,6 +105,7 @@ function colorsOf(o: THREE.Object3D) {
   if (
     material instanceof THREE.MeshStandardMaterial ||
     material instanceof THREE.MeshBasicMaterial ||
+    material instanceof THREE.MeshLambertMaterial ||
     material instanceof THREE.LineBasicMaterial
   )
     return [hex(material.color)]
@@ -157,7 +159,7 @@ const instances = () =>
   JSON.stringify(scene.children.filter((o) => o instanceof THREE.InstancedMesh).map((mesh) => [mesh.uuid, ...mesh.instanceMatrix.array]))
 
 beforeEach(async () => {
-  setTheme(THEMES.today)
+  setTheme(THEMES.morning)
   root = await createTestRoot()
   // oxlint-disable-next-line typescript/require-await -- only the async form of `act` flushes R3F's root
   const store = await act(async () => root.render(<World />))
@@ -172,8 +174,12 @@ afterEach(() => {
 })
 
 describe('the theme', () => {
+  it('starts as morning', () => {
+    expect(useTheme.getInitialState()).toBe(THEMES.morning)
+  })
+
   it('sets every colour and light in the scene, except the rainbow stripes and the finish banner', () => {
-    expect(look().colors).toContain(THEMES.today.trunk)
+    expect(look().colors).toContain(THEMES.morning.trunk)
     swap(DISTINCT)
     expect(look()).toEqual({
       colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock],
@@ -187,7 +193,7 @@ describe('the theme', () => {
   it('can be swapped in the running scene and back, keeping every tree in its place', () => {
     const before = look()
     const places = instances()
-    for (const theme of [THEMES.sunset, THEMES.morning]) {
+    for (const theme of [DISTINCT, THEMES.sunset]) {
       swap(theme)
       const { colors, air, sky } = look()
       expect(air).toEqual([theme.horizon, theme.horizon])
@@ -204,9 +210,9 @@ describe('the theme', () => {
           ...theme.trees,
         ]),
       )
-      expect(colors).not.toContain(THEMES.today.trunk)
+      expect(colors).not.toContain(THEMES.morning.trunk)
     }
-    swap(THEMES.today)
+    swap(THEMES.morning)
     expect(look()).toEqual(before)
     expect(instances() === places, 'trees and rocks stay where they were').toBe(true)
   })

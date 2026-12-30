@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 
+import { shadeSnow } from './snowMaterial'
 import { snowGeometry } from './snowMesh'
 import { useTheme } from './theme'
 
@@ -9,7 +10,7 @@ export function Terrain() {
 
   return (
     <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial color={color} roughness={0.95} />
+      <meshLambertMaterial color={color} onBeforeCompile={shadeSnow} />
     </mesh>
   )
 }
