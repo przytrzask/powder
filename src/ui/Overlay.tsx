@@ -4,6 +4,7 @@ import { SCORE } from '../game/config'
 import { startRun } from '../game/runtime'
 import { CAMERA_MODES, CHARACTERS, type Option, sendPhase, useGame } from '../game/store'
 import { attachMenuKeys } from './menuKeys'
+import { Screen } from './Screen'
 
 import './overlay.css'
 
@@ -151,46 +152,42 @@ const CONTROLS: [string, string][] = [
 
 function Menu() {
   return (
-    <div className="screen">
-      <div className="card panel">
-        <h1>POWDER</h1>
-        <p className="tag">One mountain. One run. Land it clean.</p>
-        <button onClick={startRun}>New game</button>
-        <div className="hint">or press Enter</div>
-        <CharacterPicker />
-        <CameraPicker />
-        <div className="controls">
-          {CONTROLS.map(([k, v]) => (
-            <div key={v}>
-              {k ? <kbd>{k}</kbd> : <span />}
-              <span>{v}</span>
-            </div>
-          ))}
-        </div>
+    <Screen>
+      <h1>POWDER</h1>
+      <p className="tag">One mountain. One run. Land it clean.</p>
+      <button onClick={startRun}>New game</button>
+      <div className="hint">or press Enter</div>
+      <CharacterPicker />
+      <CameraPicker />
+      <div className="controls">
+        {CONTROLS.map(([k, v]) => (
+          <div key={v}>
+            {k ? <kbd>{k}</kbd> : <span />}
+            <span>{v}</span>
+          </div>
+        ))}
       </div>
-    </div>
+    </Screen>
   )
 }
 
 function Paused() {
   return (
-    <div className="screen">
-      <div className="card panel">
-        <h2>Paused</h2>
-        <button
-          type="button"
-          onClick={() => {
-            sendPhase({ type: 'RESUME' })
-          }}
-        >
-          Resume
-        </button>
-        <button className="secondary" onClick={startRun}>
-          Restart
-        </button>
-        <CameraPicker />
-      </div>
-    </div>
+    <Screen>
+      <h2>Paused</h2>
+      <button
+        type="button"
+        onClick={() => {
+          sendPhase({ type: 'RESUME' })
+        }}
+      >
+        Resume
+      </button>
+      <button className="secondary" onClick={startRun}>
+        Restart
+      </button>
+      <CameraPicker />
+    </Screen>
   )
 }
 
@@ -198,24 +195,22 @@ function ResultsScreen() {
   const r = useGame((s) => s.results)
   if (!r) return null
   return (
-    <div className="screen">
-      <div className="card panel">
-        <h2>Finish!</h2>
-        <div className="results">
-          <span>Time</span>
-          <b>{fmtTime(r.time)}</b>
-          <span>Style</span>
-          <b>{r.style}</b>
-          <span>Time bonus</span>
-          <b>{r.bonus}</b>
-          <span className="total">Total</span>
-          <b className="total">{r.total}</b>
-        </div>
-        <p className="tag">{r.newBest ? 'New personal best!' : `Best: ${r.best}`}</p>
-        <button onClick={startRun}>New game</button>
-        <div className="hint">or press Enter</div>
+    <Screen>
+      <h2>Finish!</h2>
+      <div className="results">
+        <span>Time</span>
+        <b>{fmtTime(r.time)}</b>
+        <span>Style</span>
+        <b>{r.style}</b>
+        <span>Time bonus</span>
+        <b>{r.bonus}</b>
+        <span className="total">Total</span>
+        <b className="total">{r.total}</b>
       </div>
-    </div>
+      <p className="tag">{r.newBest ? 'New personal best!' : `Best: ${r.best}`}</p>
+      <button onClick={startRun}>New game</button>
+      <div className="hint">or press Enter</div>
+    </Screen>
   )
 }
 
