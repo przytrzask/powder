@@ -15,8 +15,9 @@ import { terrainHeight } from '../game/terrain'
 import { judgeLanding } from '../game/tricks'
 import { createRig, fogFor, updateRig } from './cameraRig'
 import { spawnPuff } from './puffs'
+import { useTheme } from './theme'
 
-const SUN_OFFSET = new THREE.Vector3(40, 30, -26)
+const sunOffset = new THREE.Vector3()
 
 let shake = 0
 
@@ -164,7 +165,7 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
 
     const light = sun.current
     if (light) {
-      light.position.copy(focus).add(SUN_OFFSET)
+      light.position.copy(focus).add(sunOffset.set(...useTheme.getState().sunOffset))
       light.target.position.copy(focus)
       light.target.updateMatrixWorld()
     }

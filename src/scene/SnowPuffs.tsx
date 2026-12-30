@@ -5,8 +5,10 @@ import * as THREE from 'three'
 import { runtime } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
 import { particles, POOL, spawnPuff } from './puffs'
+import { useTheme } from './theme'
 
 export function SnowPuffs() {
+  const color = useTheme((t) => t.spray)
   const ref = useRef<THREE.InstancedMesh>(null!)
   const geometry = useMemo(() => new THREE.IcosahedronGeometry(1, 0), [])
   const m = useMemo(() => new THREE.Matrix4(), [])
@@ -55,7 +57,7 @@ export function SnowPuffs() {
 
   return (
     <instancedMesh ref={ref} args={[geometry, undefined, POOL]} frustumCulled={false}>
-      <meshStandardMaterial color="#ffffff" flatShading roughness={1} />
+      <meshStandardMaterial color={color} flatShading roughness={1} />
     </instancedMesh>
   )
 }

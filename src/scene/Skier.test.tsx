@@ -1,9 +1,9 @@
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises'
 
-import { buildGraph, createRoot, extend } from '@react-three/fiber'
+import { buildGraph, extend } from '@react-three/fiber'
 import { act } from 'react'
-import type { Mesh, Vector3, WebGLRenderer } from 'three'
+import type { Mesh, Vector3 } from 'three'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { GrabKind } from '../game/tricks'
@@ -30,19 +30,11 @@ const { createSim } = await import('../game/sim')
 const { CHARACTERS, useGame } = await import('../game/store')
 const { terrainHeight } = await import('../game/terrain')
 const { Skier } = await import('./Skier')
+const { createTestRoot } = await import('./testRoot')
 
 /** The drawn skier: the scene graph of the real component, with nothing rendered to a screen. */
 async function drawSkier() {
-  const canvas = Object.assign(new EventTarget(), { width: 1, height: 1 })
-  const gl = { render: () => {}, setSize: () => {}, setPixelRatio: () => {}, shadowMap: {}, xr: new EventTarget() }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stand-ins with just what R3F calls when it never draws
-  const root = createRoot(canvas as unknown as HTMLCanvasElement)
-  await root.configure({
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-    gl: gl as unknown as WebGLRenderer,
-    frameloop: 'never',
-    size: { width: 1, height: 1, top: 0, left: 0 },
-  })
+  const root = await createTestRoot()
   // oxlint-disable-next-line typescript/require-await -- only the async form of `act` flushes R3F's root
   const store = await act(async () => root.render(<Skier />))
   const { scene, advance } = store.getState()

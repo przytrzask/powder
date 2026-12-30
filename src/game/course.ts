@@ -13,7 +13,7 @@ export function mulberry32(seed: number) {
 
 export type Obstacle = { kind: 'tree' | 'rock' | 'pole'; x: number; z: number; r: number; h: number; scale: number; rot: number }
 export type Ramp = { x: number; z: number; w: number; l: number; h: number }
-export type Gate = { x: number; z: number; halfWidth: number; color: string }
+export type Gate = { x: number; z: number; halfWidth: number; color: 'red' | 'second' }
 export type Course = {
   obstacles: Obstacle[]
   ramps: Ramp[]
@@ -74,7 +74,7 @@ export function generateCourse(seed = COURSE.seed): Course {
       const size = RAMP_SIZES[Math.floor(rand() * RAMP_SIZES.length)] ?? RAMP_SIZES[0]
       ramps.push({ x, z, ...size })
       z += size.h * 8 // bigger kickers need a longer landing
-    } else gates.push({ x, z, halfWidth: 3.2, color: rand() < 0.5 ? '#d7263d' : '#1b998b' })
+    } else gates.push({ x, z, halfWidth: 3.2, color: rand() < 0.5 ? 'red' : 'second' })
   }
 
   // Chairlift poles (decorative line on the left, poles are solid).

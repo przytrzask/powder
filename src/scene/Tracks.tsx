@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { runtime } from '../game/runtime'
 import { useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
+import { useTheme } from './theme'
 
 const MAX_SEGMENTS = 8000
 const STEP = 0.35
@@ -15,6 +16,7 @@ type TrackPoint = { x: number; z: number; lx: number; lz: number; rx: number; rz
 /** Carved tracks: two line segments (one per ski) laid down while the skier is on the snow. */
 export function Tracks() {
   const runId = useGame((s) => s.runId)
+  const color = useTheme((t) => t.track)
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_SEGMENTS * 2 * 3), 3))
@@ -65,7 +67,7 @@ export function Tracks() {
 
   return (
     <lineSegments ref={lines} geometry={geometry} frustumCulled={false}>
-      <lineBasicMaterial color="#8d9bb3" transparent opacity={0.75} />
+      <lineBasicMaterial color={color} transparent opacity={0.75} />
     </lineSegments>
   )
 }

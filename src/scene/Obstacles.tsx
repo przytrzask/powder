@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -6,6 +6,7 @@ import type { Obstacle } from '../game/course'
 import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
 import { rockGeometry, rockScale } from './rock'
+import { type Theme, useTheme } from './theme'
 
 function colored(g: THREE.BufferGeometry, color: string) {
   const c = new THREE.Color(color)
@@ -17,13 +18,13 @@ function colored(g: THREE.BufferGeometry, color: string) {
   return g2
 }
 
-function treeGeometry() {
-  const parts = [colored(new THREE.CylinderGeometry(0.15, 0.2, 1, 6).translate(0, 0.5, 0), '#5b3b2a')]
+function treeGeometry(trunk: string, [c0, c1, c2, c3]: Theme['trees']) {
+  const parts = [colored(new THREE.CylinderGeometry(0.15, 0.2, 1, 6).translate(0, 0.5, 0), trunk)]
   const tiers = [
-    { r: 1.5, h: 2.2, y: 0.7, c: '#24583f' },
-    { r: 1.15, h: 1.9, y: 1.8, c: '#2a6448' },
-    { r: 0.8, h: 1.6, y: 2.8, c: '#317052' },
-    { r: 0.45, h: 1.1, y: 3.7, c: '#387b5a' },
+    { r: 1.5, h: 2.2, y: 0.7, c: c0 },
+    { r: 1.15, h: 1.9, y: 1.8, c: c1 },
+    { r: 0.8, h: 1.6, y: 2.8, c: c2 },
+    { r: 0.45, h: 1.1, y: 3.7, c: c3 },
   ]
   for (const t of tiers) parts.push(colored(new THREE.ConeGeometry(t.r, t.h, 8).translate(0, t.y + t.h / 2, 0), t.c))
   const g = mergeGeometries(parts)
@@ -51,7 +52,14 @@ const treeScale = (o: Obstacle) => new THREE.Vector3(o.scale, o.scale * 1.05, o.
 export function Obstacles() {
   const trees = useMemo(() => course.obstacles.filter((o) => o.kind === 'tree'), [])
   const rocks = useMemo(() => course.obstacles.filter((o) => o.kind === 'rock'), [])
-  const treeGeo = useMemo(() => treeGeometry(), [])
+  const theme = useTheme()
+  const treeGeo = useMemo(() => treeGeometry(theme.trunk, theme.trees), [theme.trunk, theme.trees])
+  useEffect(
+    () => () => {
+      treeGeo.dispose()
+    },
+    [treeGeo],
+  )
   const rockGeo = useMemo(() => rockGeometry(), [])
   const treeRef = useRef<THREE.InstancedMesh>(null)
   const rockRef = useRef<THREE.InstancedMesh>(null)
@@ -60,11 +68,12 @@ export function Obstacles() {
 
   return (
     <>
-      <instancedMesh ref={treeRef} args={[treeGeo, undefined, trees.length]} castShadow receiveShadow>
+      {/* as a prop, not in `args`: those rebuild the mesh when they change, and it would lose every tree's place */}
+      <instancedMesh ref={treeRef} args={[undefined, undefined, trees.length]} geometry={treeGeo} castShadow receiveShadow>
         <meshStandardMaterial vertexColors flatShading roughness={0.9} />
       </instancedMesh>
       <instancedMesh ref={rockRef} args={[rockGeo, undefined, rocks.length]} castShadow receiveShadow>
-        <meshStandardMaterial color="#eef2f8" flatShading roughness={1} />
+        <meshStandardMaterial color={theme.rock} flatShading roughness={1} />
       </instancedMesh>
     </>
   )
