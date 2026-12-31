@@ -2,7 +2,10 @@ import { create } from 'zustand'
 
 import { type TimeOfDay, useGame } from '../game/store'
 
-/** Every colour and light the scene draws with, except the skiers, the rainbow stripes and the finish banner. */
+/**
+ * Every colour and light the scene draws with, except the skiers, the rainbow stripes, the finish banner and the
+ * white of falling snow.
+ */
 export type Theme = {
   snow: string
   /** the far edge of the view and the fog, both warmer (`glow`) towards the sun, so distance melts into the sky */
@@ -42,6 +45,7 @@ export type Theme = {
   /** run-in pennants by kicker size */
   runIn: { small: string; medium: string; big: string }
   lift: { pole: string; arm: string; head: string; cable: string; chair: string }
+  /** the groove, and the shaded edge that shows falling snow against the piste in classic */
   track: string
   /** flying snow */
   spray: string
