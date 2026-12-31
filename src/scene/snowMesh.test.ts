@@ -8,6 +8,7 @@ import { drawnSnowHeight, snowGeometry, snowPatches, snowPieces } from './snowMe
 
 const HALF = (COURSE.width + 110) / 2 // where the bumps end
 const g = snowGeometry()
+const pieces = snowPieces()
 const snow = new THREE.Mesh(g)
 const down = new THREE.Vector3(0, -1, 0)
 const heightAt = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 50, z), down).intersectObject(snow)[0]?.point.y
@@ -76,21 +77,36 @@ it('joins the snow around the slope without a gap', () => {
     }
 })
 
+/** Where two long lists of numbers first differ, or -1. Far quicker than `toEqual`, which times out on CI at this size. */
+function firstDifference(a: ArrayLike<number>, b: ArrayLike<number>) {
+  const length = Math.max(a.length, b.length)
+  for (let i = 0; i < length; i++) if (a[i] !== b[i]) return i
+  return -1
+}
+
 it('is drawn in pieces that together are the very same snow, so no seam shows', () => {
-  const pieces = snowPieces()
-  const [first] = pieces
   // every triangle once, in the old order
-  expect(pieces.flatMap((piece) => [...(piece.getIndex()?.array ?? [])])).toEqual([...(g.getIndex()?.array ?? [])])
-  for (const piece of pieces)
-    for (const [name, attribute] of Object.entries(g.attributes)) {
-      // one copy for all, on the graphics card too
-      expect(piece.getAttribute(name)).toBe(first?.getAttribute(name))
-      if (piece === first) expect(piece.getAttribute(name).array).toEqual(attribute.array)
-    }
+  let from = 0
+  const whole = g.getIndex()?.array ?? []
+  for (const [i, piece] of pieces.entries()) {
+    const corners = piece.getIndex()?.array ?? []
+    expect(firstDifference(corners, whole.slice(from, from + corners.length)), `triangles of piece ${i}`).toBe(-1)
+    from += corners.length
+  }
+  expect(from).toBeGreaterThan(0)
+  expect(from).toBe(whole.length)
+  for (const [name, { array }] of Object.entries(g.attributes)) {
+    const shared = pieces[0]?.getAttribute(name)
+    expect(firstDifference(shared?.array ?? [], array), name).toBe(-1)
+    // one copy for all, on the graphics card too
+    expect(
+      pieces.every((piece) => piece.getAttribute(name) === shared),
+      `${name} is shared`,
+    ).toBe(true)
+  }
 })
 
 it('knows where each piece of snow is, so none in view is left out and few others are drawn', () => {
-  const pieces = snowPieces()
   const corner = new THREE.Vector3()
   const lengths = pieces.map((piece) => {
     const pos = piece.getAttribute('position')
