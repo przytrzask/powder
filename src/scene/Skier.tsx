@@ -423,6 +423,7 @@ export function Skier() {
     // Springs make the release snap: hold Space and the skier sinks, let go and the legs fire straight
     // with the arms swinging up, then fold into the air stance.
     const pose = follower.step(target, ps.takeoff > 0, grounded, dt)
+    const hands = holds.step(s.grabbing, dt)
     const { flight } = runtime
     const fitted = stance.step(
       leanInto(pose, lean * facing, carveLoad),
@@ -433,13 +434,14 @@ export function Skier() {
         yaw: yaw.current,
         scale: SCALE,
         airborne: s.airborne,
-        flipping: s.airborne && Math.abs(wrap(at.flip)) > 0.1,
+        upright: s.airborne ? 1 - THREE.MathUtils.smoothstep(Math.abs(wrap(at.flip)), 0.1, 1) : 1,
+        held: Math.max(hands[0].amount, hands[1].amount),
         landing: flight && { in: flight.end - s.airTime, x: flight.x, z: flight.z },
       },
       dt,
     )
     for (const i of SIDES) flexSki(flexing[i], model.ski, fitted.flex[i])
-    applyPose(joints, fitted.pose, holds.step(s.grabbing, dt), elbows, dt)
+    applyPose(joints, fitted.pose, hands, elbows, dt)
 
     // Flips rotate around the body's centre, which drops as the knees pull up into a tuck or grab.
     pivot.current.position.y = damp(pivot.current.position.y, target.pelvis[1] + 0.05, 12, dt)
@@ -555,7 +557,7 @@ export function Skier() {
       {/* loose gear for wipeouts, in world space */}
       <group ref={gear} visible={false}>
         {[0, 1].map((i) => (
-          <mesh key={`ski${i}`} ref={addLoose} geometry={model.ski} material={model.material} castShadow scale={SCALE} />
+          <mesh key={`ski${i}`} name="LooseSki" ref={addLoose} geometry={model.ski} material={model.material} castShadow scale={SCALE} />
         ))}
         {[0, 1].map((i) => (
           <mesh

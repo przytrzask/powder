@@ -72,8 +72,10 @@ function createKnees() {
 
 export type Underfoot = Place & {
   airborne: boolean
-  /** turning over: nothing to line the skis up with */
-  flipping: boolean
+  /** 1 upright … 0 turned over in a flip, with nothing to line the skis up with */
+  upright: number
+  /** 0 … 1 a hand holds a ski: turning that to the landing slope could take it out of the arm's reach */
+  held: number
   /** seconds until a jump ends, and where */
   landing: { in: number; x: number; z: number } | null
 }
@@ -87,8 +89,8 @@ function lies(surface: Surface, at: Underfoot): { left: Lie; right: Lie; share: 
   let spot: { x: number; z: number } | null = at
   let share = 1
   if (at.airborne) {
-    spot = at.flipping ? null : at.landing
-    share = at.landing ? 1 - smoothstep(at.landing.in, ...LEVEL_TIME) : 0
+    spot = at.landing
+    share = at.landing ? at.upright * (1 - at.held) * (1 - smoothstep(at.landing.in, ...LEVEL_TIME)) : 0
   }
   if (!spot || share <= 0) return { left: LEVEL, right: LEVEL, share: 0 }
   const { x, z } = spot
@@ -128,9 +130,9 @@ export function createStance() {
       const flex = skis[i].flex(lie.flex * share, cut, rate, dt)
       const [x, y, z] = pose.feet[i]
       let ankle = y
-      if (!at.flipping) {
+      if (at.upright > 0) {
         const rest = ankleRest(surface, at, pose.feet[i], turned.setFromEuler(euler.set(...turn)), flex)
-        ankle = at.airborne ? clamp(rest, y, y + MOST_LIFT.air) : Math.min(rest, y + MOST_LIFT.snow)
+        ankle = at.airborne ? y + clamp(rest - y, 0, MOST_LIFT.air) * at.upright : Math.min(rest, y + MOST_LIFT.snow)
       }
       // never glides from below: that would be in the snow
       ankle = skis[i].ankle(ankle, cut, 14, dt, 0)

@@ -88,6 +88,21 @@ const place = (over: Partial<Pose>) => {
 /** How much the snow rises per metre down the middle of the course. */
 const slopeAt = (z: number) => (terrainHeight(0, z + 1) - terrainHeight(0, z - 1)) / 2
 
+/** The same towards +x, on a line across the moguls. */
+const across = (x: number) => terrainHeight(x + 0.5, 360) - terrainHeight(x - 0.5, 360)
+
+/** The steepest uphill and downhill spots on a line down the moguls. */
+const moguls = Array.from({ length: 150 }, (_, i) => 345 + i / 2)
+const [rising = 0] = moguls.toSorted((a, b) => slopeAt(b) - slopeAt(a))
+const [steepest = 0] = moguls.toSorted((a, b) => slopeAt(a) - slopeAt(b))
+
+/** Puts the skier in the air, `left` s before landing at `z`. */
+function aboutToLand(left: number, z: number) {
+  runtime.flight = { start: 0, end: 1, from: 0, to: 0, rise: 0, x: 0, z }
+  Object.assign(runtime.sim.skier, { airborne: true, airTime: 1 - left })
+  place({ x: 0, z, y: left * 9 })
+}
+
 type Surface = (x: number, z: number) => number
 /** Metres from the surface up to a ski's sole: the nearest and the furthest point of it, and under the boot. */
 function soleGaps(ski: Mesh, surface: Surface = drawnSnowHeight) {
@@ -309,7 +324,60 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     place({ x: ramp.x, z: ramp.z, y: ramp.h / 2 })
     drawn.play(1)
     expect(lean()).toBeLessThan(level - 0.1)
+    expect(lean()).toBeGreaterThan(level - 0.3) // not all the way: standing square to the deck would be 0.4
     expect(pitch(part('Ski'))).toBeCloseTo(Math.atan(ramp.h / ramp.l), 2)
+  })
+
+  it('rolls the skis with a slope that runs across, one boot higher than the other', () => {
+    const spots = Array.from({ length: 80 }, (_, i) => i / 4 - 10)
+    for (const x of [spots.toSorted((a, b) => across(a) - across(b))[0] ?? 0, spots.toSorted((a, b) => across(b) - across(a))[0] ?? 0]) {
+      expect(Math.abs(across(x))).toBeGreaterThan(0.25)
+      place({ x, z: 360 })
+      drawn.play(1)
+      for (const ski of drawn.parts('Ski')) {
+        const right = new THREE.Vector3(1, 0, 0).transformDirection(ski.matrixWorld)
+        expect(Math.abs(right.y - Math.sin(Math.atan(across(x))))).toBeLessThan(0.1)
+      }
+      // the body stays nearly upright
+      const spine = joint(part('Head')).sub(joint(part('Pelvis')))
+      expect(Math.abs(spine.x / spine.y)).toBeLessThan(0.09)
+      expect(Math.sign(joint(part('Boot', 1)).y - joint(part('Boot', 0)).y)).toBe(Math.sign(across(x)))
+      expectSkisOnSnow()
+    }
+  })
+
+  it('turns the skis to the slope just before landing on it', () => {
+    aboutToLand(0.6, steepest)
+    drawn.play(1)
+    expect(Math.abs(pitch(part('Ski')))).toBeLessThan(0.02)
+    aboutToLand(0.02, steepest)
+    drawn.play(0.1)
+    expect(slopeAt(steepest)).toBeLessThan(-0.3)
+    expect(pitch(part('Ski'))).toBeLessThan(-0.25)
+  })
+
+  it('eases the skis onto the landing slope when a flip levels out only just before', () => {
+    aboutToLand(0.2, steepest)
+    runtime.pose.flip = 1.4
+    drawn.play(0.5)
+    let last = pitch(part('Ski')) - runtime.pose.flip
+    for (let left = 0.2; left > 0.03; left -= 1 / 60) {
+      drawn.play(1 / 60, (dt) => {
+        runtime.pose.flip = Math.max(0, runtime.pose.flip - PHYS.flipRate * dt)
+        aboutToLand(left, steepest)
+      })
+      const now = pitch(part('Ski')) - runtime.pose.flip // against the body
+      expect(Math.abs(now - last)).toBeLessThan(0.16)
+      last = now
+    }
+    expect(last).toBeLessThan(-0.2)
+  })
+
+  it.each(GRABS)('keeps the hand on the ski in a %s grab held down to rising snow', (grab, hand) => {
+    aboutToLand(0.05, rising)
+    Object.assign(runtime.sim.skier, { grabbing: grab })
+    drawn.play(1)
+    expect(gloveToSki(part('Forearm', hand), drawn.parts('Ski'))).toBeLessThan(0.02)
   })
 
   it('flies over moguls in one arc, off the snow until it lands with the skis on it', () => {
@@ -524,14 +592,31 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
 
   it('lies along the slope in a crash', () => {
-    // where the snow drops away most
-    let steepest = 345
-    for (let z = 345; z < 420; z += 0.5) if (slopeAt(z) < slopeAt(steepest)) steepest = z
     place({ x: 0, z: steepest })
     Object.assign(runtime.sim.skier, { crashT: PHYS.crashDuration / 2, tumbleDir: 0 })
     drawn.play(0.2)
     const spine = joint(part('Head')).sub(joint(part('Pelvis')))
     expect(slopeAt(steepest)).toBeLessThan(-0.3)
     expect(spine.y / Math.hypot(spine.x, spine.z)).toBeLessThan(-0.1)
+    // across it, one shoulder is lower: to the side the snow drops
+    for (const heading of [Math.PI / 2, -Math.PI / 2]) {
+      Object.assign(runtime.pose, { heading, yaw: heading })
+      runtime.sim.skier.crashT = 0
+      drawn.play(0.1)
+      runtime.sim.skier.crashT = PHYS.crashDuration / 2
+      drawn.play(0.2)
+      const [left, right] = [joint(part('UpperArm', 0)), joint(part('UpperArm', 1))]
+      const [low, high] = left.y < right.y ? [left, right] : [right, left]
+      expect(high.y - low.y).toBeGreaterThan(0.1)
+      expect(low.z).toBeGreaterThan(high.z)
+    }
+    // and so do the skis that flew off
+    drawn.play(6)
+    for (const ski of drawn.parts('LooseSki')) {
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(ski.matrixWorld)
+      const { x, z } = joint(ski)
+      const [ex, ez] = [terrainHeight(x + 1, z) - terrainHeight(x - 1, z), terrainHeight(x, z + 1) - terrainHeight(x, z - 1)]
+      expect(up.dot(new THREE.Vector3(-ex, 2, -ez).normalize())).toBeGreaterThan(0.985)
+    }
   })
 })

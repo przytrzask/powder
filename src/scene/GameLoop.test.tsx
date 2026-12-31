@@ -35,9 +35,13 @@ vi.mock(import('../game/audio'), () => ({
 }))
 
 const THREE = await import('three')
+const { LOOP, PHYS } = await import('../game/config')
 const { pauseRun } = await import('../game/pause')
-const { course, runtime, startRun } = await import('../game/runtime')
+const { course, runtime, startRun, trackGround } = await import('../game/runtime')
+const { stepSim } = await import('../game/sim')
+const { unpackInput } = await import('../game/replay')
 const { useGame } = await import('../game/store')
+const { terrainHeight } = await import('../game/terrain')
 const { GameLoop } = await import('./GameLoop')
 
 const phase = () => useGame.getState().phase
@@ -74,6 +78,7 @@ it('silences the wind and carving when the run finishes, and still plays the fin
 it('brings the wind and carving back on the next run', () => {
   finishRun()
   startRun()
+  expect(runtime.pose.ground).toBe(terrainHeight(0, 0)) // back on the snow at the start
   runFrames(30)
   expect(mocks.ambience).toBeGreaterThan(0)
 })
@@ -82,6 +87,46 @@ it('keeps the wind and carving silent while paused', () => {
   pauseRun()
   runFrames(60)
   expect(mocks.ambience).toBe(0)
+})
+
+it('draws a jump over bumps as one arc, at any frame rate', () => {
+  const s = runtime.sim.skier
+  Object.assign(s, { x: 0, z: 352, speed: 20, airborne: true, airTime: 0, y: 0.01, vy: 8 })
+  const heights: number[] = []
+  const delta = 1 / 77
+  for (let i = 0; i < 80; i++) {
+    mocks.frame?.(view, delta)
+    if (!s.airborne) break
+    if (i > 1) heights.push(runtime.pose.ground + runtime.pose.y)
+  }
+  expect(heights.length).toBeGreaterThan(50)
+  // down to the snow where it lands
+  runFrames(2)
+  expect(s.airborne).toBe(false)
+  expect(runtime.pose.ground).toBeCloseTo(terrainHeight(s.x, s.z), 1)
+  expect(Math.abs((heights.at(-1) ?? 0) - terrainHeight(s.x, s.z))).toBeLessThan(0.5)
+  for (let i = 2; i < heights.length; i++) {
+    const bend = (heights[i] ?? 0) - 2 * (heights[i - 1] ?? 0) + (heights[i - 2] ?? 0)
+    expect(Math.abs(bend + PHYS.gravity * delta ** 2)).toBeLessThan(0.002)
+  }
+})
+
+it('replans the arc after a late pop', () => {
+  const [ramp] = course.ramps
+  const { sim } = runtime
+  const s = sim.skier
+  if (!ramp) throw new Error('no kicker')
+  Object.assign(s, { x: ramp.x, z: ramp.z, speed: 15 })
+  const step = (jump = false) => {
+    trackGround(stepSim(sim, { ...unpackInput(0), jump }, LOOP.dt))
+  }
+  while (!s.airborne) step()
+  const first = runtime.flight?.end ?? 0
+  step(true)
+  const popped = runtime.flight?.end ?? 0
+  expect(popped).toBeGreaterThan(first)
+  while (s.airborne) step()
+  expect(s.airTime).toBeCloseTo(popped, 9)
 })
 
 it('says when a hop pays less or nothing', () => {
