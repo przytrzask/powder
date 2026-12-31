@@ -13,7 +13,7 @@ const VIEW_HEIGHT = 800
 function chaseCamera(x: number, distance: number, speed: number = PHYS.maxSpeed) {
   const rig = createRig('chase')
   const camera = new THREE.PerspectiveCamera(CAMERA.chase.fov, 1.6, 1, 260)
-  const pose = { ...createPose(), x, z: COURSE.length - distance - 60 }
+  const pose = { ...createPose(), x, z: COURSE.length - distance - 60, ground: 0 }
   updateRig(rig, camera, pose, 'chase', 1 / 60, true)
   while (pose.z < COURSE.length - distance) {
     pose.z = Math.min(COURSE.length - distance, pose.z + speed / 60)

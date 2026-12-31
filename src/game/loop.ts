@@ -39,18 +39,21 @@ export type Pose = {
   /** body yaw: heading + spin, turned round when riding switch */
   yaw: number
   flip: number
+  /** height `y` counts from: the snow under the skier, or on a jump the line it is drawn over (see flight.ts) */
+  ground: number
 }
 
-export const createPose = (): Pose => ({ x: 0, y: 0, z: 0, heading: 0, yaw: 0, flip: 0 })
+export const createPose = (): Pose => ({ x: 0, y: 0, z: 0, heading: 0, yaw: 0, flip: 0, ground: 0 })
 
 /** Copies the skier's drawable state into `out`. */
-export function poseOf(s: Skier, out: Pose) {
+export function poseOf(s: Skier, ground: number, out: Pose) {
   out.x = s.x
   out.y = s.y
   out.z = s.z
   out.heading = s.heading
   out.yaw = s.heading + s.spin + (s.switchStance ? Math.PI : 0)
   out.flip = s.flip
+  out.ground = ground
   return out
 }
 
@@ -71,5 +74,6 @@ export function lerpPose(a: Pose, b: Pose, t: number, out: Pose) {
   out.heading = a.heading + angleDelta(a.heading, b.heading) * t
   out.yaw = a.yaw + angleDelta(a.yaw, b.yaw) * t
   out.flip = a.flip + angleDelta(a.flip, b.flip) * t
+  out.ground = a.ground + (b.ground - a.ground) * t
   return out
 }

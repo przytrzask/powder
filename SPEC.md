@@ -13,7 +13,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - Camera modes (C / title & pause screens, remembered in localStorage):
   - Classic: near top-down with slight tilt, narrow FOV; skier in upper third of screen, downhill = screen bottom
-  - Chase: third person behind the skier, follows the heading (not spins/flips), under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative
+  - Chase: third person behind the skier, follows the heading (not spins/flips) and the arc of a jump, under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative
 - Snow with mogul bumps under a low sun, with long soft shadows. It has its own shading (`src/scene/snowMaterial.ts`): in the sun it is bright and slightly warm, never pure white; its shade takes the colour of the sky and stays light enough for dark rocks and trees to stand out in it. The change between the two is steepest around level snow, so gentle bumps show, hollows are slightly bluer and crests have a faint bright edge. Both colours come from the scene's lights, so the snow follows the theme: the sun gives its colour and direction, the sky light its colour and strength. How strong the sun is and what light comes from below only change other things
 - Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
 - All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes, the finish banner and the white of falling snow. There is one per time of day, and it changes only the looks: the same inputs give the same run and score in both. In `pnpm dev`, `__powderTheme('morning')` in the browser console switches in the middle of a run
@@ -35,6 +35,11 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - Finish: a checkered strip on the snow where the clock stops, under an upright checkered banner with a red FINISH sign facing uphill. Fog doesn't fade the banner, so the chase camera sees it from well over 100 m
 - Carved ski tracks left behind the skier
 - Skier motion: freeride carry (knees soft, elbows bent, hands forward, poles trailing low); carves with the outside leg long, the inside knee bent, both skis edged on the snow and the shoulders kept down the fall line, inside pole plant at the start of each turn; the head looks into turns and spins ahead of the shoulders; flips pull into a tuck and open up to land; each grab is its own pose, folding down to the skis with a bent elbow and the hand on the ski
+- The skier follows the snow. This only changes the drawing: the physics treats the slope as flat, so the same inputs give the same run
+  - Skis lie along the snow as drawn, or the kicker's deck, and flex a little, up in hollows and down over crests. Each is at its own height, but they stay nearly parallel. Off a crest or a lip their ends stand free
+  - The body leans with 60% of a slope and stays nearly upright across it, with the uphill knee bent. The knees soak up bumps: small ones hardly move the hips, those higher than the legs can take only in part
+  - A jump is one arc from where it leaves the snow to where and when the physics lands it, not a copy of the bumps below (`src/game/flight.ts` plays the physics ahead to find the end). It is drawn higher where it would cut into a crest, or into a rock or tree that the physics clears. In the air the skis level out, then turn to the slope they land on
+  - In a crash the body and the loose gear lie along the slope
 - HUD: dark glass card top-right — YOUR RUN timer, distance (m), speed (km/h), style (pts)
 - Trick, combo and air messages lie straight on the scene, with a soft white glow round the letters so they read on snow, forest and skier
 

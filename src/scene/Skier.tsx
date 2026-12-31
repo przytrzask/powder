@@ -1,6 +1,6 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { Fragment, type ReactNode, type Ref, useMemo, useRef } from 'react'
+import { Fragment, type ReactNode, type Ref, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
 import { PHYS } from '../game/config'
@@ -8,6 +8,7 @@ import { runtime } from '../game/runtime'
 import { CHARACTERS, type CharacterId, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
 import type { GrabKind } from '../game/tricks'
+import { flexAt, lieOf, surfaceOf } from './footing'
 import { CRASH_POSE, GRAB_HOLD, poseTarget, READY } from './skierPoses'
 import {
   applyPose,
@@ -23,6 +24,7 @@ import {
   SKI_IN_FOOT,
   type Vec,
 } from './skierRig'
+import { createStance } from './stance'
 
 // Built in Blender by art/skier*.py: one mesh per animated part, origins at the joints,
 // flat colours baked into vertex colours so a single material covers the whole skier.
@@ -177,7 +179,7 @@ function launchGear(gear: THREE.Group, loose: Loose[], from: THREE.Vector3, head
     const side = i % 2 ? 1 : -1
     l.mesh.position.copy(from)
     l.mesh.position.y += 1
-    l.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3)
+    l.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3, 'YXZ')
     l.vel.set(
       fx * speed * 0.7 + side * (2 + Math.random() * 3) * fz,
       4 + Math.random() * 4,
@@ -194,14 +196,15 @@ function updateGear(loose: Loose[], dt: number) {
     p.addScaledVector(l.vel, dt)
     const ground = terrainHeight(p.x, p.z) + 0.05
     if (p.y <= ground) {
-      // hit the snow: stop bouncing, slide to a halt and settle flat
+      // hit the snow: stop bouncing, slide to a halt and settle along the slope
       p.y = ground
       l.vel.y = Math.abs(l.vel.y) > 3 ? Math.abs(l.vel.y) * 0.25 : 0
       l.vel.x *= 1 - Math.min(1, dt * 4)
       l.vel.z *= 1 - Math.min(1, dt * 4)
       l.spin.multiplyScalar(1 - Math.min(1, dt * 6))
-      l.mesh.rotation.x = damp(l.mesh.rotation.x, l.restX, 8, dt)
-      l.mesh.rotation.z = damp(l.mesh.rotation.z, 0, 8, dt)
+      const { slope, side } = lieOf(surfaceOf(null), p.x, p.z, l.mesh.rotation.y, SCALE)
+      l.mesh.rotation.x = damp(l.mesh.rotation.x, l.restX - Math.atan(slope), 8, dt)
+      l.mesh.rotation.z = damp(l.mesh.rotation.z, Math.atan(side), 8, dt)
     }
     l.mesh.rotation.x += l.spin.x * dt
     l.mesh.rotation.y += l.spin.y * dt
@@ -225,6 +228,14 @@ function createJoints(): Joints {
     forearms: groups(),
     poles: groups(),
   }
+}
+
+/** Bends a ski's tip and tail up (or down) from where the boot stands. */
+function flexSki(ski: THREE.BufferGeometry, straight: THREE.BufferGeometry, flex: number) {
+  const from = straight.getAttribute('position')
+  const to = ski.getAttribute('position')
+  for (let i = 0; i < to.count; i++) to.setY(i, from.getY(i) + flexAt(from.getZ(i), flex))
+  to.needsUpdate = true
 }
 
 const GRIP_TO_POLE = [0, -POLE_HALF, 0] as const
@@ -251,6 +262,14 @@ function Part({ name, geometry, material, offset = [0, 0, 0], ref, children }: P
 
 export function Skier() {
   const model = useSkierModel()
+  // each side flexes its own ski; the gear that flies off in a crash is the straight one
+  const flexing = useMemo(() => [model.ski.clone(), model.ski.clone()] as const, [model.ski])
+  useEffect(
+    () => () => {
+      for (const ski of flexing) ski.dispose()
+    },
+    [flexing],
+  )
   const root = useRef<THREE.Group>(null!)
   const pivot = useRef<THREE.Group>(null!) // flips/falls rotate around the body's centre
   const body = useRef<THREE.Group>(null!) // hangs the body below the pivot
@@ -262,6 +281,7 @@ export function Skier() {
     elbows: createElbows(),
     incline: spring(),
     tucked: spring(),
+    stance: createStance(),
   })
   const gear = useRef<THREE.Group>(null!)
   const loose = useRef<Loose[]>([])
@@ -277,11 +297,10 @@ export function Skier() {
     const s = runtime.sim.skier
     // where to draw: blended between the last two sim steps (GameLoop updates it first each frame)
     const at = runtime.pose
-    const ground = terrainHeight(at.x, at.z)
     const crashed = s.crashT > 0
     const ps = moves.current
     const joints = parts.current
-    const { follower, holds, elbows, incline, tucked } = springs.current
+    const { follower, holds, elbows, incline, tucked, stance } = springs.current
 
     // how fast the heading, spin and flip are turning (smoothed: frames without a sim step read 0)
     const lt = last.current
@@ -314,14 +333,17 @@ export function Skier() {
       const lie = lieAmount(p)
       // impact hop, then face-plant and slide spinning like a starfish
       const hop = p < 0.2 ? Math.sin((p / 0.2) * Math.PI) * 0.7 : 0
-      root.current.position.set(at.x, ground + hop, at.z)
+      root.current.position.set(at.x, at.ground + hop, at.z)
       crashYaw.current += s.tumbleDir * 10 * (1 - p) ** 2 * dt
       yaw.current = at.heading + crashYaw.current
       root.current.rotation.y = yaw.current
-      pivot.current.rotation.set(lie * Math.PI * 0.47, 0, 0)
+      // face down along the slope, whichever way it slides round
+      const { slope, side } = lieOf(surfaceOf(null), at.x, at.z, yaw.current, SCALE)
+      pivot.current.rotation.set(lie * (Math.PI * 0.47 - Math.atan(slope)), 0, lie * Math.atan(side), 'ZXY')
       pivot.current.position.y = STANDING_HIPS - 0.55 * lie
       body.current.position.y = -STANDING_HIPS
       incline.x = incline.v = tucked.x = tucked.v = 0
+      springs.current.stance = createStance() // gets up from level
       ps.takeoff = ps.landing = runtime.takeoff = runtime.landing = 0
       ps.plant = [0, 0]
       // go limp, then gather the arms and legs in again to stand up; the boots stay on
@@ -330,7 +352,7 @@ export function Skier() {
       return
     }
 
-    root.current.position.set(at.x, ground + at.y, at.z)
+    root.current.position.set(at.x, at.ground + at.y, at.z)
     yaw.current = s.airborne ? at.yaw : dampAngle(yaw.current, at.yaw, 18, dt)
     root.current.rotation.y = yaw.current
     // +1 riding forwards, -1 switch: flips which local side is the inside of the turn
@@ -401,11 +423,28 @@ export function Skier() {
     // Springs make the release snap: hold Space and the skier sinks, let go and the legs fire straight
     // with the arms swinging up, then fold into the air stance.
     const pose = follower.step(target, ps.takeoff > 0, grounded, dt)
-    applyPose(joints, leanInto(pose, lean * facing, carveLoad), holds.step(s.grabbing, dt), elbows, dt)
+    const { flight } = runtime
+    const fitted = stance.step(
+      leanInto(pose, lean * facing, carveLoad),
+      {
+        x: at.x,
+        z: at.z,
+        y: at.ground + at.y,
+        yaw: yaw.current,
+        scale: SCALE,
+        airborne: s.airborne,
+        flipping: s.airborne && Math.abs(wrap(at.flip)) > 0.1,
+        landing: flight && { in: flight.end - s.airTime, x: flight.x, z: flight.z },
+      },
+      dt,
+    )
+    for (const i of SIDES) flexSki(flexing[i], model.ski, fitted.flex[i])
+    applyPose(joints, fitted.pose, holds.step(s.grabbing, dt), elbows, dt)
 
     // Flips rotate around the body's centre, which drops as the knees pull up into a tuck or grab.
     pivot.current.position.y = damp(pivot.current.position.y, target.pelvis[1] + 0.05, 12, dt)
     body.current.position.y = -pivot.current.position.y
+    pivot.current.rotation.z = 0
     pivot.current.rotation.x = s.airborne ? -at.flip : dampAngle(pivot.current.rotation.x, 0, 20, dt)
   })
 
@@ -476,7 +515,7 @@ export function Skier() {
                       if (ski) skis.current[i] = ski
                     }}
                     name="Ski"
-                    geometry={model.ski}
+                    geometry={flexing[i]}
                     material={model.material}
                     position={SKI_IN_FOOT}
                     castShadow

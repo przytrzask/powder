@@ -46,7 +46,7 @@ export function updateRig(rig: CameraRig, camera: THREE.PerspectiveCamera, s: Po
   // Chase: behind the skier along the travel direction, lifted a little on jumps.
   const c = CAMERA.chase
   rig.yaw = snap ? s.heading : approach(rig.yaw, s.heading, c.yawRate, dt)
-  rig.ground = snap ? terrainHeight(s.x, s.z) : approach(rig.ground, terrainHeight(s.x, s.z), 6, dt)
+  rig.ground = snap ? s.ground : approach(rig.ground, s.ground, 6, dt)
   forward.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw))
   const pivotY = rig.ground + s.y * c.airLift
   chasePos.set(s.x, pivotY + c.up, s.z).addScaledVector(forward, -c.back)

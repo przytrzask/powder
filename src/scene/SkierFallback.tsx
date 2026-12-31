@@ -3,7 +3,8 @@ import { Component, type ReactNode, useRef } from 'react'
 import type * as THREE from 'three'
 
 import { runtime } from '../game/runtime'
-import { terrainHeight } from '../game/terrain'
+import { ankleRest, kickerAt, lieOf, surfaceOf } from './footing'
+import { ANKLE_Y, LEG_X } from './skierRig'
 
 type BoundaryProps = { fallback: ReactNode; children: ReactNode }
 
@@ -33,26 +34,40 @@ const SKI = '#1d2533'
 export function FallbackSkier() {
   const root = useRef<THREE.Group>(null!)
   const pivot = useRef<THREE.Group>(null!)
+  const skis = useRef<THREE.Group>(null!)
 
   useFrame(() => {
     const at = runtime.pose
     const s = runtime.sim.skier
-    root.current.position.set(at.x, terrainHeight(at.x, at.z) + at.y, at.z)
+    root.current.position.set(at.x, at.ground + at.y, at.z)
     root.current.rotation.y = at.yaw
     // flips rotate around the hips; a crash just lays it down
     pivot.current.rotation.x = s.crashT > 0 ? Math.PI * 0.45 : -at.flip
+    // the skis lie along the snow, side by side; in the air they are level
+    skis.current.rotation.set(0, 0, 0)
+    if (!s.airborne && s.crashT <= 0) {
+      const surface = surfaceOf(kickerAt(at.x, at.z))
+      const { slope, side } = lieOf(surface, at.x, at.z, at.yaw, SCALE)
+      skis.current.rotation.set(-Math.atan(slope), 0, Math.atan(side))
+      const place = { x: at.x, y: at.ground + at.y, z: at.z, yaw: at.yaw, scale: SCALE }
+      // the group's roll already lifts one ankle and lowers the other
+      const lifts = [-LEG_X, LEG_X].map((x) => ankleRest(surface, place, [x, 0, 0], skis.current.quaternion, 0) - ANKLE_Y - x * side)
+      root.current.position.y += Math.max(...lifts) * SCALE
+    }
   })
 
   return (
     <group ref={root} scale={SCALE}>
       <group ref={pivot} position={[0, 0.8, 0]}>
         <group position={[0, -0.8, 0]}>
-          {[-0.16, 0.16].map((x) => (
-            <mesh key={x} position={[x, 0.03, 0.1]} castShadow>
-              <boxGeometry args={[0.1, 0.04, 1.4]} />
-              <meshStandardMaterial color={SKI} flatShading />
-            </mesh>
-          ))}
+          <group ref={skis}>
+            {[-LEG_X, LEG_X].map((x) => (
+              <mesh key={x} position={[x, 0.03, 0.1]} castShadow>
+                <boxGeometry args={[0.1, 0.04, 1.4]} />
+                <meshStandardMaterial color={SKI} flatShading />
+              </mesh>
+            ))}
+          </group>
           <mesh position={[0, 0.42, 0]} castShadow>
             <cylinderGeometry args={[0.17, 0.13, 0.78, 6]} />
             <meshStandardMaterial color={PANTS} flatShading />

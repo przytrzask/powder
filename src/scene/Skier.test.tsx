@@ -6,6 +6,7 @@ import { act } from 'react'
 import type { Mesh, Vector3 } from 'three'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { Pose } from '../game/loop'
 import type { GrabKind } from '../game/tricks'
 
 const models = vi.hoisted(() => {
@@ -24,11 +25,12 @@ const THREE = await import('three')
 extend({ Group: THREE.Group, Mesh: THREE.Mesh }) // <Canvas> does this in the game
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
 const { PHYS } = await import('../game/config')
-const { createPose } = await import('../game/loop')
-const { course, runtime } = await import('../game/runtime')
-const { createSim } = await import('../game/sim')
+const { createPose, poseOf } = await import('../game/loop')
+const { course, drawPose, runtime, trackGround } = await import('../game/runtime')
+const { createSim, stepSim } = await import('../game/sim')
 const { CHARACTERS, useGame } = await import('../game/store')
 const { terrainHeight } = await import('../game/terrain')
+const { drawnSnowHeight } = await import('./snowMesh')
 const { Skier } = await import('./Skier')
 const { createTestRoot } = await import('./testRoot')
 
@@ -77,7 +79,30 @@ function facing(mesh: Mesh) {
   return Math.atan2(front.x, front.z)
 }
 
-const lowest = (mesh: Mesh) => Math.min(...points(mesh).map((p) => p.y))
+/** Puts the skier on the snow somewhere. */
+const place = (over: Partial<Pose>) => {
+  Object.assign(runtime.pose, over)
+  runtime.pose.ground = terrainHeight(runtime.pose.x, runtime.pose.z)
+}
+
+/** How much the snow rises per metre down the middle of the course. */
+const slopeAt = (z: number) => (terrainHeight(0, z + 1) - terrainHeight(0, z - 1)) / 2
+
+type Surface = (x: number, z: number) => number
+/** Metres from the surface up to a ski's sole: the nearest and the furthest point of it, and under the boot. */
+function soleGaps(ski: Mesh, surface: Surface = drawnSnowHeight) {
+  const straight = ski.geometry.getAttribute('position')
+  const world = points(ski)
+  const gaps = world.map((p) => p.y - surface(p.x, p.z))
+  const near = (from: number, to: number) => gaps.filter((_, i) => straight.getZ(i) > from && straight.getZ(i) < to)
+  return {
+    least: Math.min(...gaps),
+    most: Math.max(Math.min(...near(-0.8, -0.55)), Math.min(...near(0.55, 0.65))),
+    boot: Math.min(...near(-0.2, 0.15)),
+  }
+}
+/** How a ski points up (+) or down, as an angle. */
+const pitch = (ski: Mesh) => Math.asin(new THREE.Vector3(0, 0, 1).transformDirection(ski.matrixWorld).y)
 
 /** Whether a part and everything it hangs from is visible. */
 function shown(mesh: Mesh) {
@@ -133,7 +158,8 @@ const GRABS: [grab: GrabKind, hand: 0 | 1][] = [
   ['mute', 0],
   ['tail', 1],
 ]
-const SKI_THICKNESS = 0.045 * 1.7 // art/lowpoly.py, as drawn
+const SKI_THICKNESS = 0.045 // art/lowpoly.py
+const BOOT_HEIGHT = 0.1375 // ankle to the boot's sole
 
 describe.each(CHARACTERS)('$label skier', ({ id }) => {
   let drawn: Awaited<ReturnType<typeof drawSkier>>
@@ -155,7 +181,8 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
   beforeEach(() => {
     runtime.sim = createSim(course)
-    Object.assign(runtime.pose, createPose())
+    runtime.flight = null
+    place(createPose())
     drawn.play(1)
   })
 
@@ -187,13 +214,14 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   }
 
   function expectSkisOnSnow() {
-    const snow = terrainHeight(runtime.pose.x, runtime.pose.z)
     for (const i of [0, 1]) {
       expect(shown(part('Ski', i))).toBe(true)
-      const base = lowest(part('Ski', i))
-      expect(base - snow).toBeGreaterThanOrEqual(0)
-      expect(base - snow).toBeLessThan(0.05)
-      expect(Math.abs(lowest(part('Boot', i)) - (base + SKI_THICKNESS))).toBeLessThan(0.01)
+      const { least } = soleGaps(part('Ski', i))
+      expect(least).toBeGreaterThan(0)
+      expect(least).toBeLessThan(0.06)
+      // the boot stands on the ski: its sole is the ski's thickness above the ski's
+      const boot = part('Ski', i).worldToLocal(joint(part('Boot', i))).y - BOOT_HEIGHT
+      expect(Math.abs(boot - SKI_THICKNESS / 2)).toBeLessThan(0.01)
     }
     expectBootsOnLegsAndSkis()
   }
@@ -208,17 +236,107 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
 
   it('rides every kicker with the skis on its deck, from entry to lip', () => {
     for (const ramp of course.ramps) {
-      for (const t of [0, 0.5, 1]) {
-        const y = ramp.h * t
-        Object.assign(runtime.pose, { x: ramp.x, z: ramp.z + ramp.l * (t - 0.5), y })
+      const pad = terrainHeight(ramp.x, ramp.z)
+      // the skis overhang the lip in line with the deck
+      const deck: Surface = (x, z) => Math.max(pad + ((z - ramp.z) / ramp.l + 0.5) * ramp.h, z < ramp.z ? drawnSnowHeight(x, z) : -Infinity)
+      // from where the tips reach it
+      for (let z = -ramp.l / 2 - 2; z <= ramp.l / 2; z += 0.25) {
+        place({ x: ramp.x, z: ramp.z + z, y: Math.max(0, (z / ramp.l + 0.5) * ramp.h) })
         drawn.play(0.05)
+        const allOnDeck = z > -ramp.l / 2 + 1.75
         for (const i of [0, 1]) {
-          const base = lowest(part('Ski', i)) - (terrainHeight(ramp.x, ramp.z) + y)
-          expect(base).toBeGreaterThanOrEqual(0)
-          expect(base).toBeLessThan(0.05)
+          const { least, most, boot } = soleGaps(part('Ski', i), deck)
+          expect(least).toBeGreaterThan(0)
+          // a flexed ski still spans the bend at the foot of the kicker, on its tip and tail
+          expect(least).toBeLessThan(allOnDeck ? 0.05 : 0.1)
+          expect(boot).toBeLessThan(allOnDeck ? 0.05 : 0.2)
+          if (allOnDeck) expect(most).toBeLessThan(0.05)
         }
       }
+      place({ y: 0 })
     }
+  })
+
+  /** Rides straight down at full speed, `each` after every frame. */
+  function ride(x: number, from: number, to: number, switchStance: boolean, each: () => void) {
+    runtime.sim.skier.speed = PHYS.maxSpeed
+    place({ x, z: from, heading: 0, yaw: switchStance ? Math.PI : 0 })
+    drawn.play(0.5)
+    while (runtime.pose.z < to) {
+      drawn.play(1 / 60, (dt) => {
+        place({ z: runtime.pose.z + PHYS.maxSpeed * dt })
+      })
+      each()
+    }
+  }
+
+  it.each([false, true])('rides moguls at full speed with both skis along the snow (switch: %s)', (switchStance) => {
+    ride(0, 345, 420, switchStance, () => {
+      const skis = drawn.parts('Ski')
+      for (const ski of skis) {
+        const { least, most } = soleGaps(ski)
+        expect(least).toBeGreaterThan(0)
+        expect(least).toBeLessThan(0.1)
+        expect(most).toBeLessThan(0.45) // ends standing free over a crest; level skis stood up to 1 m clear
+      }
+      expect(Math.abs(pitch(part('Ski', 0)) - pitch(part('Ski', 1)))).toBeLessThan(0.13)
+      expectBootsOnLegsAndSkis()
+    })
+  })
+
+  it('soaks up bumps with the knees, so the body is thrown about less than the feet', () => {
+    const jolts = { hips: 0, feet: 0 }
+    const track = { hips: [] as number[], feet: [] as number[] }
+    ride(0, 345, 420, false, () => {
+      track.hips.push(joint(part('Pelvis')).y)
+      track.feet.push((joint(part('Boot', 0)).y + joint(part('Boot', 1)).y) / 2)
+      for (const name of ['hips', 'feet'] as const) {
+        const [a, b, c] = track[name].slice(-3)
+        if (a !== undefined && b !== undefined && c !== undefined) jolts[name] += (a - 2 * b + c) ** 2
+      }
+    })
+    expect(jolts.hips).toBeLessThan(jolts.feet * 0.7)
+  })
+
+  it('leans back up a kicker and forward down a bump', () => {
+    const lean = () => {
+      const hips = joint(part('Pelvis')).z
+      return hips - (joint(part('Boot', 0)).z + joint(part('Boot', 1)).z) / 2
+    }
+    const level = lean()
+    const ramp = course.ramps.find((r) => r.h > 2)
+    if (!ramp) throw new Error('no big kicker')
+    place({ x: ramp.x, z: ramp.z, y: ramp.h / 2 })
+    drawn.play(1)
+    expect(lean()).toBeLessThan(level - 0.1)
+    expect(pitch(part('Ski'))).toBeCloseTo(Math.atan(ramp.h / ramp.l), 2)
+  })
+
+  it('flies over moguls in one arc, off the snow until it lands with the skis on it', () => {
+    const sim = createSim(course)
+    runtime.sim = sim
+    Object.assign(sim.skier, { x: 0, z: 352, speed: PHYS.maxSpeed })
+    trackGround([])
+    poseOf(sim.skier, runtime.ground, runtime.prev)
+    runtime.clock.alpha = 1
+    const keys = { left: false, right: false, up: false, down: false, jumpHeld: false, grab: false, mute: false, tail: false }
+    const heights: number[] = []
+    for (let i = 0; i < 260 && (i < 60 || sim.skier.airborne || heights.length === 0); i++) {
+      poseOf(sim.skier, runtime.ground, runtime.prev)
+      trackGround(stepSim(sim, { ...keys, jump: i === 50 }, 1 / 120))
+      drawPose()
+      drawn.play(1 / 120, undefined, 1 / 120)
+      for (const ski of drawn.parts('Ski')) expect(soleGaps(ski).least).toBeGreaterThan(0)
+      if (sim.skier.airborne) heights.push(runtime.pose.ground + runtime.pose.y)
+    }
+    expect(heights.length).toBeGreaterThan(60)
+    for (let i = 2; i < heights.length; i++) {
+      const [a = 0, b = 0, c = 0] = heights.slice(i - 2, i + 1)
+      expect((a - 2 * b + c) * 120 ** 2).toBeCloseTo(-PHYS.gravity, 3)
+    }
+    expect(sim.skier.airborne).toBe(false)
+    drawn.play(0.3)
+    expectSkisOnSnow()
   })
 
   /** Turns at full rate for half a second; +1 towards +x. */
@@ -235,8 +353,11 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     ['the other way', -1, false],
     ['riding switch', 1, true],
   ])('stretches the outside leg and bends the inside knee in a carve, %s', (_, direction, switchStance) => {
-    Object.assign(runtime.pose, { heading: 0, yaw: switchStance ? Math.PI : 0 })
-    drawn.play(0.5)
+    // where the snow is level, on a kicker's pad
+    const [ramp] = course.ramps
+    if (!ramp) throw new Error('no kicker')
+    place({ x: ramp.x + ramp.w / 2 + 1, z: ramp.z, heading: 0, yaw: switchStance ? Math.PI : 0 })
+    drawn.play(3)
     carve(direction, switchStance)
     const inside = direction * (switchStance ? -1 : 1) > 0 ? 1 : 0
     const outside = 1 - inside
@@ -245,12 +366,24 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     expect(kneeBend(inside)).toBeLessThan(120)
     expect(forward(inside)).toBeGreaterThan(forward(outside) + 0.05) // inside foot ahead
     // both skis stay down, on their edges
-    const snow = terrainHeight(runtime.pose.x, runtime.pose.z)
     for (const i of [0, 1]) {
-      expect(lowest(part('Ski', i)) - snow).toBeGreaterThan(-0.01)
-      expect(lowest(part('Ski', i)) - snow).toBeLessThan(0.05)
+      const { least } = soleGaps(part('Ski', i))
+      expect(least).toBeGreaterThan(0)
+      expect(least).toBeLessThan(0.05)
     }
     expectBootsOnLegsAndSkis()
+  })
+
+  it.each([1, -1])('carves across bumps with the skis on the snow (%i)', (direction) => {
+    place({ x: 23, z: 772 })
+    drawn.play(0.5)
+    runtime.sim.skier.speed = 14
+    drawn.play(0.6, (dt) => {
+      const { heading, x, z } = runtime.pose
+      const next = heading + direction * PHYS.turnRate * dt
+      place({ heading: next, yaw: next, x: x + Math.sin(next) * 14 * dt, z: z + Math.cos(next) * 14 * dt })
+    })
+    expectSkisOnSnow()
   })
 
   it.each([1, -1])('looks into a turn ahead of the shoulders and skis (%i)', (direction) => {
@@ -320,14 +453,20 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
 
   it.each(GRABS)('reaches down to the ski with a bent elbow in a %s grab', (grab, hand) => {
+    const [ramp] = course.ramps
+    if (!ramp) throw new Error('no kicker')
+    // level snow; then well above it
+    place({ x: ramp.x + ramp.w / 2 + 1, z: ramp.z })
+    drawn.play(3)
     const ridingAnkles = [0, 1].map((i) => joint(part('Boot', i)).y)
     Object.assign(runtime.sim.skier, { airborne: true, grabbing: grab })
+    place({ y: 5 })
     drawn.play(1)
     expect(gloveToSki(part('Forearm', hand), drawn.parts('Ski'))).toBeLessThan(0.02)
     expect(elbowBend(hand)).toBeGreaterThan(100)
     expect(elbowBend(hand)).toBeLessThan(160)
     // the skier comes down to the skis: they are not lifted to the hand
-    for (const [i, riding] of ridingAnkles.entries()) expect(joint(part('Boot', i)).y - riding).toBeLessThan(0.08)
+    for (const [i, riding] of ridingAnkles.entries()) expect(joint(part('Boot', i)).y - runtime.pose.y - riding).toBeLessThan(0.08)
     expectBootsOnLegsAndSkis()
     // what shows of the boots, below the pants cuff, stays clear of the thighs
     for (const i of [0, 1]) {
@@ -344,6 +483,7 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     }
 
     Object.assign(runtime.sim.skier, { airborne: false, grabbing: null })
+    place({ y: 0 })
     drawn.play(1)
     expectSkisOnSnow()
   })
@@ -381,5 +521,17 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     runtime.sim.skier.crashT = 0
     drawn.play(1)
     expectSkisOnSnow()
+  })
+
+  it('lies along the slope in a crash', () => {
+    // where the snow drops away most
+    let steepest = 345
+    for (let z = 345; z < 420; z += 0.5) if (slopeAt(z) < slopeAt(steepest)) steepest = z
+    place({ x: 0, z: steepest })
+    Object.assign(runtime.sim.skier, { crashT: PHYS.crashDuration / 2, tumbleDir: 0 })
+    drawn.play(0.2)
+    const spine = joint(part('Head')).sub(joint(part('Pelvis')))
+    expect(slopeAt(steepest)).toBeLessThan(-0.3)
+    expect(spine.y / Math.hypot(spine.x, spine.z)).toBeLessThan(-0.1)
   })
 })
