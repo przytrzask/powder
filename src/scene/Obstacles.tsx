@@ -7,6 +7,7 @@ import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
 import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
 import { SnowMarks } from './SnowMarks'
+import { stretches } from './stretches'
 import { type Theme, useTheme } from './theme'
 
 function colored(g: THREE.BufferGeometry, color: string) {
@@ -33,7 +34,25 @@ function treeGeometry(trunk: string, [c0, c1, c2, c3]: Theme['trees']) {
   return g
 }
 
-function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, items: Obstacle[], scaleFor: (o: Obstacle) => THREE.Vector3) {
+const treeScale = (o: Obstacle) => new THREE.Vector3(o.scale, o.scale * 1.05, o.scale)
+
+// Lengths of slope (m) that are drawn or left out as one. Rocks have few triangles, but each of their shapes is a draw call.
+const TREES = stretches(
+  course.obstacles.filter((o) => o.kind === 'tree'),
+  100,
+)
+const ROCKS = Array.from({ length: ROCK_SHAPES }, (_, shape) =>
+  stretches(
+    course.obstacles.filter((o) => o.kind === 'rock' && rockShape(o) === shape),
+    250,
+  ),
+)
+
+type InstancesProps = { items: Obstacle[]; geometry: THREE.BufferGeometry; scaleFor: (o: Obstacle) => THREE.Vector3; roughness: number }
+
+/** The trees, or the rocks of one shape, on one stretch of the slope. */
+function Instances({ items, geometry, scaleFor, roughness }: InstancesProps) {
+  const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current!
     const m = new THREE.Matrix4()
@@ -45,14 +64,30 @@ function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, items: O
     }
     mesh.instanceMatrix.needsUpdate = true
     mesh.computeBoundingSphere()
-  }, [ref, items, scaleFor])
+  }, [items, scaleFor])
+  return (
+    // as a prop, not in `args`: those rebuild the mesh when they change, and it would lose every tree's place
+    <instancedMesh ref={ref} args={[undefined, undefined, items.length]} geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors flatShading roughness={roughness} />
+    </instancedMesh>
+  )
 }
 
-const treeScale = (o: Obstacle) => new THREE.Vector3(o.scale, o.scale * 1.05, o.scale)
+function Trees() {
+  const trunk = useTheme((t) => t.trunk)
+  const trees = useTheme((t) => t.trees)
+  const geometry = useMemo(() => treeGeometry(trunk, trees), [trunk, trees])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+    },
+    [geometry],
+  )
+  return TREES.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} scaleFor={treeScale} roughness={0.9} />)
+}
 
 /** The rocks of one shape. */
 function Rocks({ shape }: { shape: number }) {
-  const rocks = useMemo(() => course.obstacles.filter((o) => o.kind === 'rock' && rockShape(o) === shape), [shape])
   const rock = useTheme((t) => t.rock)
   const rockSnow = useTheme((t) => t.rockSnow)
   const geometry = useMemo(() => rockGeometry(shape, { rock, rockSnow }), [shape, rock, rockSnow])
@@ -62,35 +97,14 @@ function Rocks({ shape }: { shape: number }) {
     },
     [geometry],
   )
-  const ref = useRef<THREE.InstancedMesh>(null)
-  useInstances(ref, rocks, rockScale)
-  return (
-    <instancedMesh ref={ref} args={[undefined, undefined, rocks.length]} geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors flatShading roughness={1} />
-    </instancedMesh>
-  )
+  return ROCKS[shape]?.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} scaleFor={rockScale} roughness={1} />)
 }
 
 export function Obstacles() {
-  const trees = useMemo(() => course.obstacles.filter((o) => o.kind === 'tree'), [])
-  const theme = useTheme()
-  const treeGeo = useMemo(() => treeGeometry(theme.trunk, theme.trees), [theme.trunk, theme.trees])
-  useEffect(
-    () => () => {
-      treeGeo.dispose()
-    },
-    [treeGeo],
-  )
-  const treeRef = useRef<THREE.InstancedMesh>(null)
-  useInstances(treeRef, trees, treeScale)
-
   return (
     <>
-      {/* as a prop, not in `args`: those rebuild the mesh when they change, and it would lose every tree's place */}
-      <instancedMesh ref={treeRef} args={[undefined, undefined, trees.length]} geometry={treeGeo} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors flatShading roughness={0.9} />
-      </instancedMesh>
-      {Array.from({ length: ROCK_SHAPES }, (_, shape) => (
+      <Trees />
+      {ROCKS.map((_, shape) => (
         <Rocks key={shape} shape={shape} />
       ))}
       <SnowMarks />

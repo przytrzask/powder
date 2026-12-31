@@ -23,6 +23,8 @@ vi.mock(import('@react-three/fiber'), async (original) => ({
 }))
 vi.mock('./Skier', () => ({ Skier: () => null }))
 
+const { poseOf } = await import('../game/loop')
+const { runtime } = await import('../game/runtime')
 const { useGame } = await import('../game/store')
 const { course } = await import('../game/course')
 const { ROCK_SHAPES } = await import('./rock')
@@ -248,20 +250,104 @@ describe('the theme', () => {
 
   it('frees the trees, rocks, kickers and mountains it replaces', () => {
     // those with colours baked in
-    const old: string[] = []
+    const old = new Set<string>()
     const freed: string[] = []
     scene.traverse((o) => {
       const geometry: unknown = o instanceof THREE.Mesh ? o.geometry : null
       if (!(geometry instanceof THREE.BufferGeometry && geometry.hasAttribute('color'))) return
       const { uuid } = geometry
-      old.push(uuid)
+      if (old.has(uuid)) return // one for all stretches of the slope
+      old.add(uuid)
       geometry.addEventListener('dispose', () => {
         freed.push(uuid)
       })
     })
-    expect(old.length).toBe(1 + ROCK_SHAPES + course.ramps.length + 1)
+    expect(old.size).toBe(1 + ROCK_SHAPES + course.ramps.length + 1)
     swap(THEMES.sunset)
-    expect(freed.toSorted()).toEqual(old.toSorted())
+    expect(freed.toSorted()).toEqual([...old].toSorted())
+  })
+})
+
+/** What a mesh found in the scene is made of: three types it as anything. */
+function partsOf(mesh: { type: string; geometry: unknown }) {
+  const geometry = mesh.geometry instanceof THREE.BufferGeometry ? mesh.geometry : null
+  const position: unknown = geometry?.getAttribute('position')
+  const index: unknown = geometry?.getIndex()
+  if (!(position instanceof THREE.BufferAttribute)) throw new TypeError(`${mesh.type} has no corners`)
+  const corners = index instanceof THREE.BufferAttribute ? index.count : position.count
+  return { position, triangles: (corners / 3) * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1) }
+}
+
+const byPlace = ([xa = 0, za = 0]: number[], [xb = 0, zb = 0]: number[]) => za - zb || xa - xb
+
+describe('what is drawn', () => {
+  it('has every tree and rock once, inside the bounds that decide whether it is drawn', () => {
+    const drawn: number[][] = []
+    const matrix = new THREE.Matrix4()
+    const corner = new THREE.Vector3()
+    for (const mesh of scene.children) {
+      // the puffs of snow are always drawn
+      if (!(mesh instanceof THREE.InstancedMesh) || !mesh.frustumCulled) continue
+      const pos = partsOf(mesh).position
+      const { center, radius } = mesh.boundingSphere ?? new THREE.Sphere()
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix)
+        for (let k = 0; k < pos.count; k++) {
+          corner.fromBufferAttribute(pos, k).applyMatrix4(matrix)
+          if (corner.distanceTo(center) > radius + 0.001) throw new Error(`instance ${i} reaches out of its mesh's bounds`)
+        }
+        corner.setFromMatrixPosition(matrix)
+        drawn.push([corner.x, corner.z, new THREE.Vector3().setFromMatrixScale(matrix).y])
+      }
+    }
+    // trees are drawn a little taller than their scale; places are rounded as the graphics card gets them
+    const standing = course.obstacles
+      .filter((o) => o.kind !== 'pole')
+      .map((o) => [Math.fround(o.x), Math.fround(o.z), o.scale * (o.kind === 'tree' ? 1.05 : 1)])
+    expect(drawn).toHaveLength(standing.length)
+    drawn.sort(byPlace)
+    for (const [i, [x, z, height = 0]] of standing.toSorted(byPlace).entries()) {
+      expect(drawn[i]?.slice(0, 2)).toEqual([x, z])
+      expect(drawn[i]?.[2]).toBeCloseTo(height, 4)
+    }
+  })
+
+  it.each([
+    ['chase', 550_000],
+    ['classic', 450_000],
+  ] as const)('stays under the limit of triangles in %s all the way down, shadows included', (mode, limit) => {
+    act(() => {
+      useGame.setState({ camera: mode })
+    })
+    const { camera } = root.render(<World />).getState()
+    if (!(camera instanceof THREE.PerspectiveCamera)) throw new TypeError('no perspective camera')
+    // as in World.tsx, at 1280×800
+    Object.assign(camera, { near: 1, far: 260, aspect: 1.6 })
+    camera.updateProjectionMatrix()
+    const sun = scene.children.find((o) => o instanceof THREE.DirectionalLight)
+    if (!sun) throw new Error('no sun')
+    const seen = new THREE.Frustum()
+    let time = 1
+    let most = 0
+    for (let i = 0; i < 60; i++) advance((time += 0.05)) // the camera glides over
+    for (let z = 0; z <= course.length; z += 25) {
+      runtime.sim.skier.z = z
+      poseOf(runtime.sim.skier, runtime.prev)
+      advance((time += 0.05))
+      scene.updateMatrixWorld()
+      camera.updateMatrixWorld()
+      sun.shadow.updateMatrices(sun)
+      seen.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      let total = 0
+      scene.traverseVisible((o) => {
+        if (!(o instanceof THREE.Mesh)) return
+        if (seen.intersectsObject(o)) total += partsOf(o).triangles
+        if (o.castShadow && sun.shadow.getFrustum().intersectsObject(o)) total += partsOf(o).triangles
+      })
+      most = Math.max(most, total)
+    }
+    expect(most).toBeGreaterThan(100_000)
+    expect(most).toBeLessThan(limit)
   })
 })
 

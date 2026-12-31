@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { CAMERA, COURSE } from '../game/config'
 import { course } from '../game/course'
 import { terrainHeight } from '../game/terrain'
-import { drawnSnowHeight, snowGeometry, snowPatches } from './snowMesh'
+import { drawnSnowHeight, snowGeometry, snowPatches, snowPieces } from './snowMesh'
 
 const HALF = (COURSE.width + 110) / 2 // where the bumps end
 const g = snowGeometry()
@@ -74,6 +74,36 @@ it('joins the snow around the slope without a gap', () => {
       expect(inside).toBeDefined()
       expect(heightAt(side * (HALF + 0.001), z)).toBeCloseTo(inside ?? Number.NaN, 2)
     }
+})
+
+it('is drawn in pieces that together are the very same snow, so no seam shows', () => {
+  const pieces = snowPieces()
+  const [first] = pieces
+  // every triangle once, in the old order
+  expect(pieces.flatMap((piece) => [...(piece.getIndex()?.array ?? [])])).toEqual([...(g.getIndex()?.array ?? [])])
+  for (const piece of pieces)
+    for (const [name, attribute] of Object.entries(g.attributes)) {
+      // one copy for all, on the graphics card too
+      expect(piece.getAttribute(name)).toBe(first?.getAttribute(name))
+      if (piece === first) expect(piece.getAttribute(name).array).toEqual(attribute.array)
+    }
+})
+
+it('knows where each piece of snow is, so none in view is left out and few others are drawn', () => {
+  const pieces = snowPieces()
+  const corner = new THREE.Vector3()
+  const lengths = pieces.map((piece) => {
+    const pos = piece.getAttribute('position')
+    const { center, radius } = piece.boundingSphere ?? new THREE.Sphere()
+    const box = new THREE.Box3()
+    for (const i of new Set(piece.getIndex()?.array)) {
+      box.expandByPoint(corner.fromBufferAttribute(pos, i))
+      if (corner.distanceTo(center) > radius + 0.001) throw new Error(`corner ${i} is outside its piece's bounds`)
+    }
+    return box.max.z - box.min.z
+  })
+  // the last is the snow past the map, all around
+  expect(Math.max(...lengths.slice(0, -1))).toBeLessThan(101)
 })
 
 it('marks on the snow lie in the drawn snow and reach all around their spot', () => {
