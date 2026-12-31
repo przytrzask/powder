@@ -312,10 +312,11 @@ describe('what is drawn', () => {
     }
   })
 
+  // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.6 million
   it.each([
     ['chase', 550_000],
     ['classic', 450_000],
-  ] as const)('stays under the limit of triangles in %s all the way down, shadows included', (mode, limit) => {
+  ] as const)('stays under the limit of triangles in %s straight down the slope, shadows included', (mode, limit) => {
     act(() => {
       useGame.setState({ camera: mode })
     })
