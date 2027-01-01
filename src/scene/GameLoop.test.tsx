@@ -63,6 +63,7 @@ beforeEach(() => {
   mocks.played = []
   mocks.ambience = 0
   renderToStaticMarkup(<GameLoop sun={{ current: null }} />)
+  pauseRun() // a run under way can't be started again
   startRun()
   runFrames(30)
 })
@@ -129,6 +130,26 @@ it('replans the arc after a late pop', () => {
   expect(popped).toBeGreaterThan(first)
   while (s.airborne) step()
   expect(s.airTime).toBeCloseTo(popped, 9)
+})
+
+it.each([
+  ['Cork 360', 1, 1],
+  ['Cork 360', 1, -1],
+  ['Misty 360', -1, 1],
+  ['Misty 360', -1, -1],
+  ['Double Misty 360', -2, 1],
+])('calls a %s the same in the air and once landed (flip %i, spin %i)', (name, flips, spins) => {
+  const s = runtime.sim.skier
+  // most of the way round: the readout already says what the assist is going to finish
+  const turn = { spin: (spins - Math.sign(spins) * 0.1) * Math.PI * 2, flip: (flips - Math.sign(flips) * 0.1) * Math.PI * 2 }
+  Object.assign(s, { x: 0, z: 20, speed: 10, airborne: true, takeoff: 'snow', y: 3, vy: 4, airTime: 0, ...turn })
+  const shown = new Set<string | null>()
+  for (let i = 0; i < 120 && s.airborne; i++) {
+    runFrames(1)
+    if (s.airborne) shown.add(useGame.getState().air)
+  }
+  expect([...shown].filter((air) => air !== null)).toEqual([`${name}…`])
+  expect(useGame.getState().toasts.at(-1)?.text).toBe(name)
 })
 
 it('says when a hop pays less or nothing', () => {
