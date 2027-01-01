@@ -262,11 +262,11 @@ function Part({ name, geometry, material, offset = [0, 0, 0], ref, children }: P
 
 export function Skier() {
   const model = useSkierModel()
-  // each side flexes its own ski; the gear that flies off in a crash is the straight one
-  const flexing = useMemo(() => [model.ski.clone(), model.ski.clone()] as const, [model.ski])
+  // the skis bend alike, so they share a mesh; the gear that flies off in a crash is the straight one
+  const flexing = useMemo(() => model.ski.clone(), [model.ski])
   useEffect(
     () => () => {
-      for (const ski of flexing) ski.dispose()
+      flexing.dispose()
     },
     [flexing],
   )
@@ -436,11 +436,12 @@ export function Skier() {
         airborne: s.airborne,
         upright: s.airborne ? 1 - THREE.MathUtils.smoothstep(Math.abs(wrap(at.flip)), 0.1, 1) : 1,
         held: Math.max(hands[0].amount, hands[1].amount),
+        load: grounded ? Math.max(carveLoad, ps.landing / LANDING_TIME) : 0,
         landing: flight && { in: flight.end - s.airTime, x: flight.x, z: flight.z },
       },
       dt,
     )
-    for (const i of SIDES) flexSki(flexing[i], model.ski, fitted.flex[i])
+    flexSki(flexing, model.ski, fitted.flex)
     applyPose(joints, fitted.pose, hands, elbows, dt)
 
     // Flips rotate around the body's centre, which drops as the knees pull up into a tuck or grab.
@@ -517,7 +518,7 @@ export function Skier() {
                       if (ski) skis.current[i] = ski
                     }}
                     name="Ski"
-                    geometry={flexing[i]}
+                    geometry={flexing}
                     material={model.material}
                     position={SKI_IN_FOOT}
                     castShadow
