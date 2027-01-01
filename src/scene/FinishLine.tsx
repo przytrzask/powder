@@ -3,6 +3,7 @@ import * as THREE from 'three'
 
 import { COURSE } from '../game/config'
 import { bannerGeometry, checkerTexture, FINISH, finishStripGeometry } from './finish'
+import { useDispose } from './useDispose'
 
 const POST_TOP = FINISH.bannerBottom + FINISH.bannerHeight
 const POST_FOOT = -1 // sunk, so the posts never float over a dip
@@ -26,23 +27,27 @@ function signTexture() {
   return t
 }
 
-/**
- * An upright banner to see coming in the chase camera, and a checkered strip on the snow where the clock stops
- * (what the classic camera sees). The banner ignores the fog, which would half hide it 100 m out.
- */
+/** A checkered strip on the snow where the clock stops (what the classic camera sees): it follows the bumps of its course. */
+export function FinishStrip() {
+  const made = useMemo(() => [finishStripGeometry(), checkerTexture(FINISH.width, FINISH.stripDepth)] as const, [])
+  useDispose(made)
+  const [strip, checks] = made
+  return (
+    <mesh geometry={strip} receiveShadow>
+      <meshStandardMaterial map={checks} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+    </mesh>
+  )
+}
+
+/** An upright banner to see coming in the chase camera. It ignores the fog, which would half hide it 100 m out. */
 export function FinishLine() {
-  const strip = useMemo(() => finishStripGeometry(), [])
   const banner = useMemo(() => bannerGeometry(FINISH.width), [])
   const sign = useMemo(() => bannerGeometry(FINISH.signWidth), [])
-  const stripChecks = useMemo(() => checkerTexture(FINISH.width, FINISH.stripDepth), [])
   const bannerChecks = useMemo(() => checkerTexture(62, 2), [])
   const signMap = useMemo(() => signTexture(), [])
 
   return (
     <>
-      <mesh geometry={strip} receiveShadow>
-        <meshStandardMaterial map={stripChecks} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
-      </mesh>
       <group position={[0, 0, COURSE.length]}>
         <mesh geometry={banner} castShadow>
           <meshStandardMaterial map={bannerChecks} side={THREE.DoubleSide} fog={false} />

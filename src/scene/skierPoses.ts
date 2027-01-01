@@ -113,6 +113,44 @@ const GRAB_POSE: Record<GrabKind, Pose> = {
   },
 }
 
+/** In a cork, from frames of real ones: folded at the hips, knees softly bent, skis crossed, the hand on the side it
+ * spins to down at the boot and the other arm flung out, the head turned into the spin. */
+function corkPose(sense: number): Pose {
+  const leading = sense > 0 ? 1 : 0
+  const pair = <T>(lead: T, trail: T): Pair<T> => (leading === 1 ? [trail, lead] : [lead, trail])
+  return {
+    pelvis: [0, 0.68, -0.02],
+    pelvisTurn: [0.15, 0, -0.1 * sense],
+    torsoTurn: [0.62, 0.35 * sense, -0.38 * sense],
+    headTurn: [0.15, sense, -0.15 * sense],
+    // the left ski over the right whichever way it spins, as in a grab, so they needn't change places for one
+    feet: [
+      [-0.13, 0.35, -0.08],
+      [0.13, 0.2, 0.06],
+    ],
+    feetTurn: [
+      [0.3, 0.27, 0],
+      [0.3, -0.27, 0],
+    ],
+    hands: pair<Vec>([0.1, -0.5, 0.14], [0.47, 0.2, 0.05]),
+    elbows: pair<Vec>([0.5, -0.5, -0.7], [0.3, -1, -0.3]),
+    poles: pair(1.35, 1),
+  }
+}
+
+const CROSS_LIFT = 0.14 // between the skis
+/** A grab in a cork: the ski nobody holds crosses over the held one, clear of it and square to it. */
+function crossed(pose: Pose): Pose {
+  const [free, held] = pose.feet
+  const [turn, heldTurn] = pose.feetTurn
+  const [pitch] = heldTurn
+  return {
+    ...pose,
+    feet: [[free[0] + 0.02, held[1] + CROSS_LIFT * Math.cos(pitch), held[2] - 0.05 + CROSS_LIFT * Math.sin(pitch)], held],
+    feetTurn: [[pitch, turn[1] + 0.45, 0], heldTurn],
+  }
+}
+
 /** Face down in the snow, arms and legs loose. Body frame: + forward is into the snow. */
 export const CRASH_POSE: Pose = {
   pelvis: [0, 0.72, 0],
@@ -145,9 +183,12 @@ export type Motion = {
   tuck: number
   /** which way it flips: 1 back, -1 front */
   flipDir: number
+  /** 0 … 1 how far the body folds into a cork, and which way that spins: 1 towards +x, -1 back */
+  fold: number
+  sense: number
 }
 
-const { clamp, lerp } = THREE.MathUtils
+const { clamp, lerp, smoothstep } = THREE.MathUtils
 
 function airPose(s: Skier, { spinVel, tuck, flipDir }: Motion): Pose {
   // Flips pull into a tuck (knees to the chest, hands on the shins) and open up again to spot the landing.
@@ -180,16 +221,38 @@ function grabPose(kind: GrabKind, { spinVel }: Motion): Pose {
   return { ...pose, headTurn: [pitch, lerp(yaw, lead, clamp(Math.abs(spinVel) / 6, 0, 1)), roll] }
 }
 
+const mix = ([x, y, z]: Vec, to: Vec, t: number): Vec => [lerp(x, to[0], t), lerp(y, to[1], t), lerp(z, to[2], t)]
+const mixPair = (a: Pair<Vec>, b: Pair<Vec>, t: number): Pair<Vec> => [mix(a[0], b[0], t), mix(a[1], b[1], t)]
+/** From one pose into another that crosses the skis. They part before they cross and uncross before they meet again. */
+function foldInto(a: Pose, b: Pose, fold: number): Pose {
+  const part = smoothstep(fold, 0, 0.45)
+  const cross = smoothstep(fold, 0.3, 1)
+  return {
+    pelvis: mix(a.pelvis, b.pelvis, fold),
+    pelvisTurn: mix(a.pelvisTurn, b.pelvisTurn, fold),
+    torsoTurn: mix(a.torsoTurn, b.torsoTurn, fold),
+    headTurn: mix(a.headTurn, b.headTurn, fold),
+    feet: mixPair(a.feet, b.feet, part),
+    feetTurn: mixPair(a.feetTurn, b.feetTurn, cross),
+    hands: mixPair(a.hands, b.hands, fold),
+    elbows: mixPair(a.elbows, b.elbows, fold),
+    poles: [lerp(a.poles[0], b.poles[0], fold), lerp(a.poles[1], b.poles[1], fold)],
+  }
+}
+
 /** Seconds left of the moves that play once: legs snapping straight on takeoff, knees soaking up a landing. */
 type Moves = { takeoff: number; landing: number }
 
 export function poseTarget(s: Skier, { takeoff, landing }: Moves, motion: Motion): Pose {
   if (takeoff > 0) return carry({ crouch: -0.17, lean: -0.15, hands: [0.2, 0.08, 0.45], pole: 0.6 }) // full extension, arms drive up
   if (landing > 0) return carry({ crouch: 1, lean: 0.05, hands: [0.28, -0.25, 0.3], pole: 1.2 })
-  if (s.grabbing) return grabPose(s.grabbing, motion)
+  if (s.grabbing) {
+    const grab = grabPose(s.grabbing, motion)
+    return motion.fold > 0 ? foldInto(grab, crossed(grab), motion.fold) : grab
+  }
   // Space held: sink lower as the pop loads, arms wind back ready to swing
   if (!s.airborne && s.pop > 0) return carry({ crouch: 0.25 + 0.7 * s.pop, lean: 0, hands: [0.15, -0.38, 0.2 - 0.45 * s.pop], pole: 1.25 })
   if (s.tuck) return carry({ crouch: 0.85, lean: 0.4, hands: [-0.12, -0.14, 0.33], pole: 1.5 }) // aero tuck: chest low, fists by the chin
-  if (s.airborne) return airPose(s, motion)
+  if (s.airborne) return motion.fold > 0 ? foldInto(airPose(s, motion), corkPose(motion.sense), motion.fold) : airPose(s, motion)
   return { ...READY, poles: both(0.85 + 0.3 * Math.min(1, s.speed / 18)) } // tips drag lower the faster it goes
 }

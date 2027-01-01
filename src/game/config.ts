@@ -1,4 +1,5 @@
 // World units are metres. Downhill is +z, x is across the slope.
+// `length` and `width` are also the size of the drawn snow and the place of the finish, so every course has to fit them.
 export const COURSE = {
   seed: 1,
   length: 1400,
@@ -71,10 +72,9 @@ export const SCORE = {
   // What a trick off flat snow (a hop) pays: the first since the last new kicker in full, then less and less.
   // After the last share hops pay nothing and don't keep the combo alive, however long or slowly you hop.
   hopShares: [1, 0.5, 0.25],
-  timePar: COURSE.length / 12, // seconds; each second faster than par is worth timeBonusPerSecond
   finishBrake: 7, // auto-brake in the run-out after the finish line
   finishTimeout: 6, // results appear at the latest this long after crossing
-  timeBonusPerSecond: 60,
+  timeBonusPerSecond: 60, // for each second faster than the course's par
 }
 
 export const CAMERA = {

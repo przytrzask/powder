@@ -90,6 +90,22 @@ it('does not compare with a best score from before hopping was limited', async (
   expect(useGame.getState().results).toMatchObject({ best: 1500, newBest: true })
 })
 
+it('keeps the best score of every course, and the one saved before there were others', async () => {
+  const saved = new Map([['powder.best.v2.1400', '2000']])
+  const setItem = (key: string, value: string) => {
+    saved.set(key, value)
+  }
+  const { useGame } = await freshStore({ getItem: (key) => saved.get(key) ?? null, setItem })
+  const { generateCourse, setPlayedCourse } = await import('./course')
+  setPlayedCourse(generateCourse(2))
+  useGame.getState().finish(result)
+  expect(useGame.getState().results).toMatchObject({ best: 1500, newBest: true })
+  setPlayedCourse(generateCourse())
+  useGame.getState().finish(result)
+  expect(useGame.getState().results).toMatchObject({ best: 2000, newBest: false })
+  expect(saved.get('powder.best.v2.1400')).toBe('2000')
+})
+
 describe('phase mirror', () => {
   it('zustand follows the phase actor, and refused events change nothing', async () => {
     const { useGame, sendPhase } = await freshStore({ getItem: () => null, setItem: () => {} })

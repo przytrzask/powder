@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import { course, type Ramp } from '../game/course'
+import { playedCourse, type Ramp } from '../game/course'
 import { terrainHeight } from '../game/terrain'
 import { SKI_IN_FOOT, type Vec } from './skierRig'
 import { drawnSnowHeight } from './snowMesh'
@@ -30,7 +30,7 @@ export type Surface = (x: number, z: number) => number
 
 /** The kicker a skier on the ground has under the skis, or under just their tips. */
 export const kickerAt = (x: number, z: number): Ramp | null =>
-  course.ramps.find((r) => Math.abs(x - r.x) < r.w / 2 && z > r.z - r.l / 2 - TIP && z <= r.z + r.l / 2) ?? null
+  playedCourse().ramps.find((r) => Math.abs(x - r.x) < r.w / 2 && z > r.z - r.l / 2 - TIP && z <= r.z + r.l / 2) ?? null
 
 /** What the skis ride. A kicker's deck runs on past its sides and lip, so half a ski over the edge stays level with the rest. */
 export function surfaceOf(ramp: Ramp | null): Surface {

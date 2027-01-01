@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
 import { CAMERA, COURSE } from '../game/config'
-import { course } from '../game/course'
+import { playedCourse } from '../game/course'
 import { terrainHeight } from '../game/terrain'
 import { drawnSnowHeight, snowGeometry, snowPatches, snowPieces } from './snowMesh'
 
+const course = playedCourse()
 const HALF = (COURSE.width + 110) / 2 // where the bumps end
 const g = snowGeometry()
 const pieces = snowPieces()

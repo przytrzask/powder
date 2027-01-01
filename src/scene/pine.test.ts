@@ -46,7 +46,8 @@ function standing(o: Obstacle) {
 
 describe('pines', () => {
   it('are as high as what you hit, and reach no further than the branches gates are kept clear of', () => {
-    for (const o of trees) {
+    const elsewhere = generateCourse(2).obstacles.filter((o) => o.kind === 'tree')
+    for (const o of [...trees, ...elsewhere]) {
       const corners = standing(o)
       const where = `tree at x ${o.x}, z ${o.z}`
       expect(Math.abs(o.h - Math.max(...corners.map(({ at }) => at.y))), where).toBeLessThan(0.05)

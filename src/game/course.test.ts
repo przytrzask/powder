@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { PHYS } from './config'
-import { type Gate, generateCourse } from './course'
+import { bucketObstacles, type Gate, generateCourse, type Obstacle, offPiste } from './course'
 import { createSim, type Input, stepSim } from './sim'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1)
@@ -55,5 +55,53 @@ describe.each(SEEDS)('gates of course %i', (seed) => {
       })
       expect(inTheWay, `gate at ${gate.z} m`).toEqual([])
     }
+  })
+})
+
+it('builds the first course exactly as it always was, saved under the name its best scores have', () => {
+  const { scoreKey, par, obstacles, ramps, gates, liftX, length } = generateCourse()
+  let hash = 0
+  for (const c of JSON.stringify({ obstacles, ramps, gates, liftX, length }))
+    hash = (Math.imul(hash, 31) + (c.codePointAt(0) ?? 0)) % 2 ** 31
+  expect(hash).toBe(1_745_646_694)
+  expect(scoreKey).toBe('1400')
+  expect(par).toBeCloseTo(1400 / 12)
+  expect(generateCourse(2).scoreKey).not.toBe(scoreKey)
+})
+
+describe('a piste that winds and forks', () => {
+  // 20 m wide round x = z / 2; from 100 m on there is a narrower one 30 m to its left
+  const lanes = (z: number) =>
+    z < 100
+      ? ([{ x: z / 2, half: 10 }] as const)
+      : ([
+          { x: z / 2, half: 10 },
+          { x: z / 2 - 30, half: 5 },
+        ] as const)
+  const course = { ...generateCourse(), obstacles: [], ramps: [], gates: [], lanes }
+
+  it('is measured from its nearest edge', () => {
+    expect(offPiste(course, 32, 40)).toEqual({ out: 2, lane: { x: 20, half: 10 } })
+    expect(offPiste(course, 21, 100)).toEqual({ out: -4, lane: { x: 20, half: 5 } })
+    expect(offPiste(course, 37, 100).out).toBe(3)
+  })
+
+  it('throws skiers who leave it back to its edge, on either side and off either branch', () => {
+    for (const [x, z, edge] of [
+      [13.5, 0, 13],
+      [-13.5, 0, -13],
+      [11, 100, 12],
+    ] as const) {
+      const sim = createSim(course)
+      Object.assign(sim.skier, { x, z, speed: 0 })
+      expect(stepSim(sim, idle, 1 / 120)).toEqual([{ type: 'crash', reason: 'Lost in the woods', lost: 0 }])
+      expect(sim.skier.x).toBeCloseTo(edge)
+    }
+  })
+
+  it('has trees to crash into along its edges only, wherever they are', () => {
+    const tree = (x: number): Obstacle => ({ kind: 'tree', x, z: 60, r: 1, h: 5, scale: 1, rot: 0 })
+    const nearby = bucketObstacles({ lanes, obstacles: [tree(30), tree(43), tree(45), tree(0)] })
+    expect(nearby(60).map((o) => o.x)).toEqual([30, 43])
   })
 })

@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { LOOP } from '../game/config'
-import { course, type Gate, generateCourse } from '../game/course'
+import { type Gate, generateCourse, playedCourse } from '../game/course'
 import { unpackInput } from '../game/replay'
 import { createSim, stepSim } from '../game/sim'
 import { gatesGeometry, gateSpots } from './gate'
 import { drawnSnowHeight } from './snowMesh'
 
+const course = playedCourse()
 const COLORS = {
   gates: { red: '#ff0000', second: '#0000ff' },
   flagWhite: '#ffffff',

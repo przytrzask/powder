@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
-import type { Obstacle } from '../game/course'
-import { course } from '../game/runtime'
+import { type Obstacle, useCourse } from '../game/course'
 import { terrainHeight } from '../game/terrain'
 import { pineGeometry, pineOf } from './pine'
 import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
@@ -11,18 +10,18 @@ import { stretches } from './stretches'
 import { useTheme } from './theme'
 
 // How much slope (m) is drawn or left out as one. Trees have the most triangles, so theirs is cut finer, left and right
-// of the piste apart. Rocks have few, but each of their shapes is a draw call.
-const TREES = stretches(
-  course.obstacles.filter((o) => o.kind === 'tree'),
-  50,
-  100,
-)
-const ROCKS = Array.from({ length: ROCK_SHAPES }, (_, shape) =>
-  stretches(
-    course.obstacles.filter((o) => o.kind === 'rock' && rockShape(o) === shape),
-    250,
-  ),
-)
+// of the middle apart. Rocks have few, but each of their shapes is a draw call.
+const TREES = { length: 50, width: 100 }
+const ROCKS = { length: 250 }
+
+function useStretches(wanted: (o: Obstacle) => boolean, { length, width }: { length: number; width?: number }) {
+  const { obstacles } = useCourse()
+  return useMemo(() => stretches(obstacles.filter(wanted), length, width), [obstacles, wanted, length, width])
+}
+
+const isTree = (o: Obstacle) => o.kind === 'tree'
+/** For each shape, whether something is a rock of it. */
+const IS_ROCK = Array.from({ length: ROCK_SHAPES }, (_, shape) => (o: Obstacle) => o.kind === 'rock' && rockShape(o) === shape)
 
 /** How an obstacle stands on the snow, and for trees how much of each morph target of their geometry it gets. */
 type Stance = { turn: THREE.Quaternion; scale: THREE.Vector3; morph?: number[] }
@@ -65,6 +64,7 @@ function Instances({ items, geometry, stance, roughness }: InstancesProps) {
 }
 
 function Trees() {
+  const groups = useStretches(isTree, TREES)
   const trunk = useTheme((t) => t.trunk)
   const trees = useTheme((t) => t.trees)
   const treeSnow = useTheme((t) => t.treeSnow)
@@ -75,13 +75,14 @@ function Trees() {
     },
     [geometry],
   )
-  return TREES.map((items) => (
+  return groups.map((items) => (
     <Instances key={`${items[0]?.x}:${items[0]?.z}`} items={items} geometry={geometry} stance={treeStance} roughness={0.9} />
   ))
 }
 
 /** The rocks of one shape. */
-function Rocks({ shape }: { shape: number }) {
+function Rocks({ shape, isRock }: { shape: number; isRock: (o: Obstacle) => boolean }) {
+  const groups = useStretches(isRock, ROCKS)
   const rock = useTheme((t) => t.rock)
   const rockSnow = useTheme((t) => t.rockSnow)
   const geometry = useMemo(() => rockGeometry(shape, { rock, rockSnow }), [shape, rock, rockSnow])
@@ -91,15 +92,15 @@ function Rocks({ shape }: { shape: number }) {
     },
     [geometry],
   )
-  return ROCKS[shape]?.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} stance={rockStance} roughness={1} />)
+  return groups.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} stance={rockStance} roughness={1} />)
 }
 
 export function Obstacles() {
   return (
     <>
       <Trees />
-      {ROCKS.map((_, shape) => (
-        <Rocks key={shape} shape={shape} />
+      {IS_ROCK.map((isRock, shape) => (
+        <Rocks key={shape} shape={shape} isRock={isRock} />
       ))}
       <SnowMarks />
     </>

@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { course, RAMP_RUN_IN } from '../game/course'
+import { playedCourse, RAMP_RUN_IN } from '../game/course'
 import { terrainHeight } from '../game/terrain'
 import { THEMES } from './theme'
+
+const course = playedCourse()
 
 afterEach(() => {
   vi.unstubAllGlobals()

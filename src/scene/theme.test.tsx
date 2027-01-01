@@ -25,8 +25,8 @@ vi.mock('./Skier', () => ({ Skier: () => null }))
 
 const { poseOf } = await import('../game/loop')
 const { runtime, trackGround } = await import('../game/runtime')
+const { course } = runtime.sim
 const { useGame } = await import('../game/store')
-const { course } = await import('../game/course')
 const { ROCK_SHAPES } = await import('./rock')
 const { createTestRoot } = await import('./testRoot')
 const { setTheme, THEMES, useTheme } = await import('./theme')

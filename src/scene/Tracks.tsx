@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
+import { useCourse } from '../game/course'
 import { runtime } from '../game/runtime'
 import { useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
@@ -16,6 +17,7 @@ type TrackPoint = { x: number; z: number; lx: number; lz: number; rx: number; rz
 /** Carved tracks: two line segments (one per ski) laid down while the skier is on the snow. */
 export function Tracks() {
   const runId = useGame((s) => s.runId)
+  const course = useCourse()
   const color = useTheme((t) => t.track)
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry()
@@ -30,7 +32,7 @@ export function Tracks() {
   useEffect(() => {
     state.current = { next: 0, count: 0, last: null }
     lines.current.geometry.setDrawRange(0, 0)
-  }, [runId])
+  }, [runId, course])
 
   useFrame(() => {
     const s = runtime.sim.skier
