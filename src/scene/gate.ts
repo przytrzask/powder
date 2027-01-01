@@ -84,7 +84,7 @@ export const gateSpots = ({ x, z, halfWidth }: Gate) => [-1, 1].map((side) => ({
 
 /**
  * Lights cloth and heaps much like the level snow around them, from whichever side they are seen: under a low sun the
- * side facing the skier is often the one in the shade, where red, green and white all turn to the same dark grey.
+ * side facing the skier is often the one in the shade, where its colours turn nearly black and white turns grey.
  */
 function catchLight(geometry: THREE.BufferGeometry) {
   const normals = geometry.getAttribute('normal')

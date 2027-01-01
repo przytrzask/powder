@@ -96,10 +96,10 @@ function Chairlift() {
           </mesh>
         </group>
       ))}
-      <mesh geometry={cables}>
+      <mesh name="cables" geometry={cables}>
         <meshStandardMaterial color={colors.cable} />
       </mesh>
-      <mesh geometry={chairs} castShadow>
+      <mesh name="chairs" geometry={chairs} castShadow>
         <meshStandardMaterial color={colors.chair} roughness={0.5} />
       </mesh>
     </group>
