@@ -1,44 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 import type { Obstacle } from '../game/course'
 import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
+import { pineGeometry, pineOf } from './pine'
 import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
 import { SnowMarks } from './SnowMarks'
 import { stretches } from './stretches'
-import { type Theme, useTheme } from './theme'
+import { useTheme } from './theme'
 
-function colored(g: THREE.BufferGeometry, color: string) {
-  const c = new THREE.Color(color)
-  const g2 = g.index ? g.toNonIndexed() : g
-  const colors = new Float32Array(g2.getAttribute('position').count * 3)
-  for (let i = 0; i < colors.length; i += 3) colors.set([c.r, c.g, c.b], i)
-  g2.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  g2.deleteAttribute('uv')
-  return g2
-}
-
-function treeGeometry(trunk: string, [c0, c1, c2, c3]: Theme['trees']) {
-  const parts = [colored(new THREE.CylinderGeometry(0.15, 0.2, 1, 6).translate(0, 0.5, 0), trunk)]
-  const tiers = [
-    { r: 1.5, h: 2.2, y: 0.7, c: c0 },
-    { r: 1.15, h: 1.9, y: 1.8, c: c1 },
-    { r: 0.8, h: 1.6, y: 2.8, c: c2 },
-    { r: 0.45, h: 1.1, y: 3.7, c: c3 },
-  ]
-  for (const t of tiers) parts.push(colored(new THREE.ConeGeometry(t.r, t.h, 8).translate(0, t.y + t.h / 2, 0), t.c))
-  const g = mergeGeometries(parts)
-  g.computeVertexNormals()
-  return g
-}
-
-const treeScale = (o: Obstacle) => new THREE.Vector3(o.scale, o.scale * 1.05, o.scale)
-
-// Lengths of slope (m) that are drawn or left out as one. Rocks have few triangles, but each of their shapes is a draw call.
+// How much slope (m) is drawn or left out as one. Trees have the most triangles, so theirs is cut finer, left and right
+// of the piste apart. Rocks have few, but each of their shapes is a draw call.
 const TREES = stretches(
   course.obstacles.filter((o) => o.kind === 'tree'),
+  50,
   100,
 )
 const ROCKS = Array.from({ length: ROCK_SHAPES }, (_, shape) =>
@@ -48,27 +24,42 @@ const ROCKS = Array.from({ length: ROCK_SHAPES }, (_, shape) =>
   ),
 )
 
-type InstancesProps = { items: Obstacle[]; geometry: THREE.BufferGeometry; scaleFor: (o: Obstacle) => THREE.Vector3; roughness: number }
+/** How an obstacle stands on the snow, and for trees how much of each morph target of their geometry it gets. */
+type Stance = { turn: THREE.Quaternion; scale: THREE.Vector3; morph?: number[] }
+type InstancesProps = {
+  items: Obstacle[]
+  geometry: THREE.BufferGeometry
+  stance: (o: Obstacle) => Stance
+  roughness: number
+}
+
+const UP = new THREE.Vector3(0, 1, 0)
+const treeStance = (o: Obstacle): Stance => ({ ...pineOf(o), scale: new THREE.Vector3().setScalar(o.scale) })
+const rockStance = (o: Obstacle): Stance => ({ turn: new THREE.Quaternion().setFromAxisAngle(UP, o.rot), scale: rockScale(o) })
 
 /** The trees, or the rocks of one shape, on one stretch of the slope. */
-function Instances({ items, geometry, scaleFor, roughness }: InstancesProps) {
+function Instances({ items, geometry, stance, roughness }: InstancesProps) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current!
     const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
+    const weights = new THREE.Mesh() // three takes them from a mesh
     for (const [i, o] of items.entries()) {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.rot)
-      m.compose(new THREE.Vector3(o.x, terrainHeight(o.x, o.z), o.z), q, scaleFor(o))
-      mesh.setMatrixAt(i, m)
+      const { turn, scale, morph } = stance(o)
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(o.x, terrainHeight(o.x, o.z), o.z), turn, scale))
+      if (!morph) continue
+      weights.morphTargetInfluences = morph
+      mesh.setMorphAt(i, weights)
     }
     mesh.instanceMatrix.needsUpdate = true
+    if (mesh.morphTexture) mesh.morphTexture.needsUpdate = true
     mesh.computeBoundingSphere()
-  }, [items, scaleFor])
+  }, [items, stance])
   return (
     // as a prop, not in `args`: those rebuild the mesh when they change, and it would lose every tree's place
     <instancedMesh ref={ref} args={[undefined, undefined, items.length]} geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors flatShading roughness={roughness} />
+      {/* no corners are shared, so the geometry's own normals are flat; `flatShading` would ignore those of morph targets */}
+      <meshStandardMaterial vertexColors roughness={roughness} />
     </instancedMesh>
   )
 }
@@ -76,14 +67,17 @@ function Instances({ items, geometry, scaleFor, roughness }: InstancesProps) {
 function Trees() {
   const trunk = useTheme((t) => t.trunk)
   const trees = useTheme((t) => t.trees)
-  const geometry = useMemo(() => treeGeometry(trunk, trees), [trunk, trees])
+  const treeSnow = useTheme((t) => t.treeSnow)
+  const geometry = useMemo(() => pineGeometry({ trunk, trees, treeSnow }), [trunk, trees, treeSnow])
   useEffect(
     () => () => {
       geometry.dispose()
     },
     [geometry],
   )
-  return TREES.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} scaleFor={treeScale} roughness={0.9} />)
+  return TREES.map((items) => (
+    <Instances key={`${items[0]?.x}:${items[0]?.z}`} items={items} geometry={geometry} stance={treeStance} roughness={0.9} />
+  ))
 }
 
 /** The rocks of one shape. */
@@ -97,7 +91,7 @@ function Rocks({ shape }: { shape: number }) {
     },
     [geometry],
   )
-  return ROCKS[shape]?.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} scaleFor={rockScale} roughness={1} />)
+  return ROCKS[shape]?.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} stance={rockStance} roughness={1} />)
 }
 
 export function Obstacles() {
