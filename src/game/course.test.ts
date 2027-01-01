@@ -7,7 +7,7 @@ import { createSim, type Input, stepSim } from './sim'
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1)
 const APPROACH = 15
 const EXIT = 10
-const TREE_BRANCHES = 1.5 // radius of the lowest branches of a tree at scale 1 (src/scene/Obstacles.tsx)
+const TREE_BRANCHES = 1.5 // radius of the lowest branches of a tree at scale 1 (src/scene/pine.ts)
 
 const idle: Input = {
   left: false,

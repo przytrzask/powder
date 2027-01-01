@@ -38,9 +38,9 @@ outgoingLight *= mix(vec3(1.0), vec3(0.91, 0.945, 0.985), smoothstep(-0.12, 0.42
 float edge = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 3.0);
 outgoingLight += 0.1 * sunColor / max(sunColor.r, 1e-3) * edge * smoothstep(0.05, 0.5, vRelief) * inSun;`
 
-/** Swaps one piece of three's shader, and says so if an update of three has moved it. */
-function swap(shader: string, from: string, to: string) {
-  if (!shader.includes(from)) throw new Error(`The snow shader can't find "${from}" in three's lambert shader`)
+/** Swaps one piece of a shader of three's, and says so if an update of three has moved it. */
+export function swap(shader: string, from: string, to: string) {
+  if (!shader.includes(from)) throw new Error(`can't find "${from}" in three's shader`)
   return shader.replace(from, to)
 }
 
