@@ -7,8 +7,8 @@ export class Facets {
   private readonly positions: number[] = []
   private readonly colors: number[] = []
 
-  /** A convex polygon seen from the side `towards` points to. */
-  add(points: readonly Point[], color: THREE.Color, towards: Point) {
+  /** A convex polygon seen from the side `towards` points to. `color`: one for all of it, or one per corner. */
+  add(points: readonly Point[], color: THREE.Color | readonly THREE.Color[], towards: Point) {
     const [first, ...rest] = points
     if (!first) return
     const out = new THREE.Vector3(...towards)
@@ -17,8 +17,13 @@ export class Facets {
       const b = rest[i - 1]
       if (!b) continue
       const normal = new THREE.Vector3(...b).sub(p).cross(new THREE.Vector3(...c).sub(p))
-      this.positions.push(...first, ...(normal.dot(out) < 0 ? [...c, ...b] : [...b, ...c]))
-      for (let k = 0; k < 3; k++) this.colors.push(color.r, color.g, color.b)
+      const turned = normal.dot(out) < 0
+      this.positions.push(...first, ...(turned ? [...c, ...b] : [...b, ...c]))
+      for (const corner of turned ? [0, i + 1, i] : [0, i, i + 1]) {
+        const paint = color instanceof THREE.Color ? color : color[corner]
+        if (!paint) throw new Error(`corner ${corner} has no colour`)
+        this.colors.push(paint.r, paint.g, paint.b)
+      }
     }
   }
 

@@ -29,6 +29,8 @@ export type Theme = {
   shadowRadius: number
   /** four tiers, bottom to top */
   trees: [string, string, string, string]
+  /** on some of their boughs */
+  treeSnow: string
   trunk: string
   rock: string
   rockSnow: string
@@ -51,9 +53,8 @@ export type Theme = {
   spray: string
 }
 
-/** Colours of things that aren't drawn yet, for pines (#25) and carved tracks. */
+/** Colours of things that aren't drawn yet, for carved tracks. */
 type Upcoming = {
-  treeSnow: string
   trackEdge: string
 }
 

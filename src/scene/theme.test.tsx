@@ -57,7 +57,9 @@ const FIXED = ['#3a86ff', '#6ac46a', '#8e5bd6', '#d62839', '#e63946', '#f4a261',
 /** A theme with a colour and a number of its own for every field, so nothing can read the wrong one unnoticed. */
 const DISTINCT: Theme = {
   snow: '#000001',
-  trees: ['#000002', '#000003', '#000004', '#000005'],
+  // the only ones like these: trees are drawn in shades of them
+  trees: ['#00ff00', '#00ffff', '#ff00ff', '#ffff00'],
+  treeSnow: '#000012',
   trunk: '#000006',
   // the only red: rocks are drawn in shades of it
   rock: '#ff0000',
@@ -86,12 +88,17 @@ const DISTINCT: Theme = {
   deckRim: '#000028',
   deckBank: '#000029',
 }
-/** What the meshes of `DISTINCT` are drawn with: everything but the air and lights, 22 to 25, and the sky, 30 to 34; 12 to 14 are free. */
+/** What the meshes of `DISTINCT` are drawn with: everything but the air and lights, 22 to 25, the sky, 30 to 34, and what has shades; 13 and 14 are free. */
 const MESH_COLORS = Array.from({ length: 35 }, (_, i) => i + 1)
-  .filter((n) => n !== 7 && (n < 12 || n > 14) && (n < 22 || n > 25) && (n < 30 || n > 34))
+  .filter((n) => (n < 2 || n > 5) && n !== 7 && n !== 13 && n !== 14 && (n < 22 || n > 25) && (n < 30 || n > 34))
   .map((n) => `#${String(n).padStart(6, '0')}`)
 
-const hex = (c: THREE.Color) => (c.r > 0 && c.g === 0 && c.b === 0 ? DISTINCT.rock : `#${c.getHexString()}`)
+/** A colour as in the theme, where a shade of a colour that has shades counts as that colour. */
+function hex(c: THREE.Color) {
+  const most = Math.max(c.r, c.g, c.b)
+  const full = most > 0 && `#${new THREE.Color(...c.toArray().map((n) => Math.round((n / most) * 1000) / 1000)).getHexString()}`
+  return [DISTINCT.rock, ...DISTINCT.trees].find((shaded) => shaded === full) ?? `#${c.getHexString()}`
+}
 
 /** The colours a mesh is drawn with: baked into its geometry, or its material's. The checkered finish has a texture instead. */
 function colorsOf(o: THREE.Object3D) {
@@ -214,7 +221,7 @@ describe('the theme', () => {
     expect(look().colors).toContain(THEMES.morning.trunk)
     swap(DISTINCT)
     expect(look()).toEqual({
-      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock].toSorted(),
+      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock, ...DISTINCT.trees].toSorted(),
       lights: ['#000024', '#000025', 5, '#000023', 1, 6, 7, 2, 3, 4],
       air: ['#000022', '#000022'],
       // the dome, then clouds and mountains
@@ -239,6 +246,7 @@ describe('the theme', () => {
           theme.deckRim,
           theme.deckBank,
           theme.trunk,
+          theme.treeSnow,
           ...theme.trees,
         ]),
       )
@@ -276,7 +284,8 @@ function partsOf(mesh: { type: string; geometry: unknown }) {
   const index: unknown = geometry?.getIndex()
   if (!(position instanceof THREE.BufferAttribute)) throw new TypeError(`${mesh.type} has no corners`)
   const corners = index instanceof THREE.BufferAttribute ? index.count : position.count
-  return { position, triangles: (corners / 3) * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1) }
+  const shapes = (geometry?.morphAttributes.position ?? []).filter((shape) => shape instanceof THREE.BufferAttribute)
+  return { position, shapes, triangles: (corners / 3) * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1) }
 }
 
 const byPlace = ([xa = 0, za = 0]: number[], [xb = 0, zb = 0]: number[]) => za - zb || xa - xb
@@ -333,22 +342,26 @@ describe('what is drawn', () => {
     for (const mesh of scene.children) {
       // the puffs of snow are always drawn
       if (!(mesh instanceof THREE.InstancedMesh) || !mesh.frustumCulled) continue
-      const pos = partsOf(mesh).position
+      const { position: pos, shapes } = partsOf(mesh)
+      const weights = Object.assign(new THREE.Mesh(), { morphTargetInfluences: shapes.map(() => 0) })
+      const moved = new THREE.Vector3()
       const { center, radius } = mesh.boundingSphere ?? new THREE.Sphere()
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix)
+        if (shapes.length > 0) mesh.getMorphAt(i, weights)
+        const own = shapes.filter((_, shape) => weights.morphTargetInfluences[shape] === 1)
         for (let k = 0; k < pos.count; k++) {
-          corner.fromBufferAttribute(pos, k).applyMatrix4(matrix)
+          corner.fromBufferAttribute(pos, k)
+          for (const shape of own) corner.add(moved.fromBufferAttribute(shape, k))
+          corner.applyMatrix4(matrix)
           if (corner.distanceTo(center) > radius + 0.001) throw new Error(`instance ${i} reaches out of its mesh's bounds`)
         }
         corner.setFromMatrixPosition(matrix)
         drawn.push([corner.x, corner.z, new THREE.Vector3().setFromMatrixScale(matrix).y])
       }
     }
-    // trees are drawn a little taller than their scale; places are rounded as the graphics card gets them
-    const standing = course.obstacles
-      .filter((o) => o.kind !== 'pole')
-      .map((o) => [Math.fround(o.x), Math.fround(o.z), o.scale * (o.kind === 'tree' ? 1.05 : 1)])
+    // places are rounded as the graphics card gets them
+    const standing = course.obstacles.filter((o) => o.kind !== 'pole').map((o) => [Math.fround(o.x), Math.fround(o.z), o.scale])
     expect(drawn).toHaveLength(standing.length)
     drawn.sort(byPlace)
     for (const [i, [x, z, height = 0]] of standing.toSorted(byPlace).entries()) {
@@ -385,10 +398,10 @@ describe('what is drawn', () => {
     }
   })
 
-  // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.6 million
+  // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.66 million
   it.each([
-    ['chase', 550_000],
-    ['classic', 450_000],
+    ['chase', 480_000],
+    ['classic', 350_000],
   ] as const)('stays under the limit of triangles in %s straight down the slope, shadows included', (mode, limit) => {
     const draws = watch(mode)
     let most = 0
