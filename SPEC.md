@@ -70,7 +70,7 @@ Losing window focus or hiding the tab pauses a run; coming back leaves it paused
 
 ## Rules
 
-- One fixed-length course (map 1, seeded, 1400 m), start → finish line. The clock stops at the line; the skier brakes to a stop in the run-out, and any trick still in the air counts before results show
+- One fixed-length course (map 1, seeded, 1400 m), start → finish line. The game can play others: a course (`Course` in `src/game/course.ts`) holds its piste edges, obstacles, kickers, gates, par time and the key of its best score, and `switchCourse` (`src/game/runtime.ts`) changes it between runs, scenery included, without a reload. Players can't choose one yet. In `pnpm dev`, `__powder.playSeed(2)` in the browser console does, on the title and results screens. The clock stops at the line; the skier brakes to a stop in the run-out, and any trick still in the air counts before results show
 - Kickers in three sizes (0.8 / 1.3 / 2.2 m) — air time grows with height. Space on a kicker pops (stronger near the lip, small grace window just after); Space elsewhere is a small ollie
 - Tricks: spins (per 180°), flips (per 360°), corks (flip + spin), shifty (~90° twist and back, no spin), grabs (per held time; Safety, Mute and Tail Grab, named after the one held longest, Mute worth the most), Big Air (over 0.9 s of air with nothing else, a few points). Must land with skis roughly aligned with travel direction, upright, and not grabbing — otherwise it's a crash. A grab still held at touchdown has 0.1 s to be let go: the trick then counts as it was at touchdown, otherwise (or on taking off again still holding) it's a "Didn't let go" crash
 - Clean landings add tricks to a **combo pot**, which banks into Style after ~2.5 s of clean riding. The pot is the tricks' points times the multiplier: the number of kickers in the combo, at least ×1 and at most ×8
@@ -84,7 +84,7 @@ Losing window focus or hiding the tab pauses a run; coming back leaves it paused
 
 - Title: POWDER, New game button, skier picker (one per model in `public/models`, remembered in localStorage), camera picker, time of day picker, controls legend
 - In run: HUD, trick/combo popup, pause overlay
-- Results: time, style, time bonus, total, best (localStorage, per course length and version of the scoring rules), New game
+- Results: time, style, time bonus, total, best (localStorage, per course and version of the scoring rules), New game
 
 ## After MVP (not now)
 

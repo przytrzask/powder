@@ -1,5 +1,5 @@
-import { COURSE, PHYS, SCORE } from './config'
-import { bucketObstacles, type Course, type Obstacle, type Ramp } from './course'
+import { PHYS, SCORE } from './config'
+import { bucketObstacles, type Course, offPiste, type Obstacle, type Ramp } from './course'
 import { createTerrain } from './terrain'
 import { type GrabKind, judgeLanding, type Landing } from './tricks'
 
@@ -123,7 +123,7 @@ const emptyCombo = (): Combo => ({ base: 0, kickers: 0, tricks: [], bankIn: 0 })
 export function createSim(course: Course): Sim {
   return {
     course,
-    nearby: bucketObstacles(course.obstacles),
+    nearby: bucketObstacles(course),
     snow: createTerrain(course.ramps),
     skier: {
       x: 0,
@@ -437,10 +437,10 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   }
 
   // Corridor edge: the forest is impassable.
-  const edge = COURSE.corridor + 3
-  if (Math.abs(s.x) > edge) {
-    const side = Math.sign(s.x)
-    s.x = side * edge
+  const { out, lane } = offPiste(sim.course, s.x, s.z)
+  if (out > 3) {
+    const side = Math.sign(s.x - lane.x)
+    s.x = lane.x + side * (lane.half + 3)
     if (s.crashT <= 0 && s.recoverT <= 0) {
       crash(sim, 'Lost in the woods', events, -side)
       s.heading = -side * 0.5
@@ -492,6 +492,6 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
   return events
 }
 
-export function timeBonus(time: number) {
-  return Math.max(0, Math.round((SCORE.timePar - time) * SCORE.timeBonusPerSecond))
+export function timeBonus(time: number, par: number) {
+  return Math.max(0, Math.round((par - time) * SCORE.timeBonusPerSecond))
 }

@@ -1,3 +1,5 @@
+import { create } from 'zustand'
+
 import { COURSE, PHYS } from './config'
 
 export function mulberry32(seed: number) {
@@ -14,7 +16,16 @@ export function mulberry32(seed: number) {
 export type Obstacle = { kind: 'tree' | 'rock' | 'pole'; x: number; z: number; r: number; h: number; scale: number; rot: number }
 export type Ramp = { x: number; z: number; w: number; l: number; h: number }
 export type Gate = { x: number; z: number; halfWidth: number; color: 'red' | 'second' }
+/** A strip of piste where it crosses one height of the slope: its middle, and from there to its edges. */
+export type Lane = { x: number; half: number }
 export type Course = {
+  /** what its best score is saved under, so different for every course; raise the version in `store.ts` when the rules change */
+  scoreKey: string
+  seed: number
+  /** seconds; each second faster is worth `SCORE.timeBonusPerSecond` */
+  par: number
+  /** the piste at a height of the slope, more than one where it forks: beyond its edges is the forest */
+  lanes: (z: number) => readonly [Lane, ...Lane[]]
   obstacles: Obstacle[]
   ramps: Ramp[]
   gates: Gate[]
@@ -130,17 +141,51 @@ export function generateCourse(seed = COURSE.seed): Course {
   // (on other seeds that can be a lift pole; the cable just spans the gap).
   const clearOfGates = obstacles.filter((o) => !gates.some((g) => blocksGate(o, g)))
 
-  return { obstacles: clearOfGates, ramps, gates, liftX: LIFT_X, length }
+  const lanes = [{ x: 0, half: corridor }] as const
+  return {
+    // the first course has always been saved under its length
+    scoreKey: seed === COURSE.seed ? String(length) : `seed-${seed}`,
+    seed,
+    par: length / 12,
+    lanes: () => lanes,
+    obstacles: clearOfGates,
+    ramps,
+    gates,
+    liftX: LIFT_X,
+    length,
+  }
 }
 
-/** The course being played. */
-export const course = generateCourse()
+/** How far outside the piste a spot is (m, negative on it), and the strip of piste nearest to it. */
+export function offPiste({ lanes }: Pick<Course, 'lanes'>, x: number, z: number) {
+  const across = lanes(z)
+  let [lane] = across
+  let out = Infinity
+  for (const other of across) {
+    const there = Math.abs(x - other.x) - other.half
+    if (there < out) [lane, out] = [other, there]
+  }
+  return { out, lane }
+}
+
+const usePlayed = create(() => ({ course: generateCourse() }))
+
+/** The course being played. Ask again each time: it can change between runs (`switchCourse` in `runtime.ts`). */
+export const playedCourse = () => usePlayed.getState().course
+
+/** The course being played, for components: they render again when it changes. */
+export const useCourse = () => usePlayed((s) => s.course)
+
+/** Only the course and its snow: `switchCourse` is what puts the skier on it. */
+export const setPlayedCourse = (course: Course) => {
+  usePlayed.setState({ course })
+}
 
 /** Spatial index: obstacles bucketed by 10m of z so collision checks stay cheap. */
-export function bucketObstacles(obstacles: Obstacle[]) {
+export function bucketObstacles(course: Pick<Course, 'obstacles' | 'lanes'>) {
   const buckets = new Map<number, Obstacle[]>()
-  for (const o of obstacles) {
-    if (o.kind === 'tree' && Math.abs(o.x) > COURSE.corridor + 4) continue // edge forest handled by clamp
+  for (const o of course.obstacles) {
+    if (o.kind === 'tree' && offPiste(course, o.x, o.z).out > 4) continue // edge forest handled by clamp
     const key = Math.floor(o.z / 10)
     const bucket = buckets.get(key)
     if (bucket) bucket.push(o)

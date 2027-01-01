@@ -1,10 +1,12 @@
 import { Canvas } from '@react-three/fiber'
-import { Suspense, useRef } from 'react'
+import { Fragment, Suspense, useRef } from 'react'
 import * as THREE from 'three'
 
+import { useCourse } from '../game/course'
 import { type TimeOfDay, useGame } from '../game/store'
 import { forceSnow } from '../game/weather'
 import { Features } from './Features'
+import { FinishLine, FinishStrip } from './FinishLine'
 import { GameLoop } from './GameLoop'
 import { Obstacles } from './Obstacles'
 import { Skier } from './Skier'
@@ -45,6 +47,7 @@ function SafeSkier() {
 function Scene() {
   const sun = useRef<THREE.DirectionalLight>(null)
   const theme = useTheme()
+  const { scoreKey } = useCourse()
   return (
     <>
       <color attach="background" args={[theme.horizon]} />
@@ -69,9 +72,14 @@ function Scene() {
         shadow-camera-far={180}
       />
       <Sky />
-      <Terrain />
-      <Obstacles />
-      <Features />
+      {/* another course gets a new slope, and everything of the old one is freed */}
+      <Fragment key={scoreKey}>
+        <Terrain />
+        <Obstacles />
+        <Features />
+        <FinishStrip />
+      </Fragment>
+      <FinishLine />
       <Tracks />
       <SafeSkier />
       <SnowPuffs />

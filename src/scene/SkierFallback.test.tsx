@@ -12,7 +12,8 @@ const THREE = await import('three')
 const { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial } = THREE
 // <Canvas> does this in the game
 extend({ BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial })
-const { course, runtime } = await import('../game/runtime')
+const { runtime } = await import('../game/runtime')
+const { course } = runtime.sim
 const { terrainHeight } = await import('../game/terrain')
 const { FallbackSkier } = await import('./SkierFallback')
 const { drawnSnowHeight } = await import('./snowMesh')

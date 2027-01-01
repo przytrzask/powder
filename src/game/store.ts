@@ -1,7 +1,7 @@
 import { createActor } from 'xstate'
 import { create } from 'zustand'
 
-import { COURSE } from './config'
+import { playedCourse } from './course'
 import { type Phase, type PhaseEvent, phaseMachine } from './phases'
 import { rollSnow } from './weather'
 
@@ -95,9 +95,9 @@ type State = {
 }
 
 let toastId = 0
-// per course length, so a longer map doesn't compete with old scores. Raise the version when the scoring rules change:
+// per course, as their scores don't compare. Raise the version when the scoring rules change:
 // v2 stopped endless hopping, whose scores would otherwise stand as unbeatable records.
-const BEST_KEY = `powder.best.v2.${COURSE.length}`
+const bestKey = () => `powder.best.v2.${playedCourse().scoreKey}`
 
 /** The game's phase machine (menu → playing ↔ paused → finished). Only `sendPhase` changes the phase. */
 export const phaseActor = createActor(phaseMachine).start()
@@ -156,9 +156,10 @@ export const useGame = create<State>((set, get) => ({
     }, 1800)
   },
   finish: (r) => {
-    const prev = loadBest(BEST_KEY)
+    const key = bestKey()
+    const prev = loadBest(key)
     const newBest = r.total > prev
-    if (newBest) writeStorage(BEST_KEY, String(r.total))
+    if (newBest) writeStorage(key, String(r.total))
     set({ results: { ...r, best: Math.max(prev, r.total), newBest } })
     sendPhase({ type: 'FINISH' })
   },

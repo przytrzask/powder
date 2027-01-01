@@ -2,13 +2,12 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import type { Ramp } from '../game/course'
-import { course } from '../game/runtime'
+import { type Course, type Ramp, useCourse } from '../game/course'
 import { terrainHeight } from '../game/terrain'
-import { FinishLine } from './FinishLine'
 import { gatesGeometry } from './gate'
 import { rampGeometry } from './ramp'
 import { useTheme } from './theme'
+import { useDispose } from './useDispose'
 
 function RampMesh({ ramp }: { ramp: Ramp }) {
   const deck = useTheme((t) => t.deck)
@@ -33,11 +32,12 @@ function RampMesh({ ramp }: { ramp: Ramp }) {
  * leaving some out would save next to nothing.
  */
 function Gates() {
+  const course = useCourse()
   const gates = useTheme((t) => t.gates)
   const flagWhite = useTheme((t) => t.flagWhite)
   const pole = useTheme((t) => t.pole)
   const snow = useTheme((t) => t.snow)
-  const geometry = useMemo(() => gatesGeometry(course.gates, { gates, flagWhite, pole, snow }), [gates, flagWhite, pole, snow])
+  const geometry = useMemo(() => gatesGeometry(course.gates, { gates, flagWhite, pole, snow }), [course, gates, flagWhite, pole, snow])
   useEffect(
     () => () => {
       geometry.dispose()
@@ -54,7 +54,7 @@ function Gates() {
 const CABLE_Y = 8.2
 
 /** The lift's chairs, and the cables with the hangers on them: two meshes, as they are too many for one each. */
-function liftGeometry() {
+function liftGeometry(course: Course) {
   const hangers = [-1.8, 1.8].map((dx) =>
     new THREE.CylinderGeometry(0.03, 0.03, course.length + 200, 4)
       .rotateX(Math.PI / 2)
@@ -70,13 +70,16 @@ function liftGeometry() {
       chairs.push(new THREE.BoxGeometry(1.3, 0.5, 0.7).translate(x, CABLE_Y - 1.9, z))
     }
   }
-  return { cables: mergeGeometries(hangers), chairs: mergeGeometries(chairs) }
+  return [mergeGeometries(hangers), mergeGeometries(chairs)] as const
 }
 
 function Chairlift() {
+  const course = useCourse()
   const colors = useTheme((t) => t.lift)
   const poles = course.obstacles.filter((o) => o.kind === 'pole')
-  const { cables, chairs } = useMemo(() => liftGeometry(), [])
+  const geometries = useMemo(() => liftGeometry(course), [course])
+  useDispose(geometries)
+  const [cables, chairs] = geometries
 
   return (
     <group>
@@ -107,6 +110,7 @@ function Chairlift() {
 }
 
 export function Features() {
+  const course = useCourse()
   return (
     <>
       {course.ramps.map((r) => (
@@ -114,7 +118,6 @@ export function Features() {
       ))}
       <Gates />
       <Chairlift />
-      <FinishLine />
     </>
   )
 }

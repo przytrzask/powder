@@ -1,6 +1,5 @@
 import { initAudio } from './audio'
-import { COURSE } from './config'
-import { course } from './course'
+import { type Course, generateCourse, playedCourse, setPlayedCourse } from './course'
 import { type Flight, flightGround, planFlight } from './flight'
 import { resetInput } from './input'
 import { createClock, createPose, type FixedClock, lerpPose, type Pose, poseOf } from './loop'
@@ -8,8 +7,6 @@ import { createRecording, type Recording } from './replay'
 import { createSim, type Sim, type SimEvent } from './sim'
 import { canSendPhase, sendPhase, useGame } from './store'
 import { terrainHeight } from './terrain'
-
-export { course } from './course'
 
 type Runtime = {
   sim: Sim
@@ -31,11 +28,11 @@ type Runtime = {
 
 /** Mutable per-frame state lives outside React; components read it in useFrame. */
 export const runtime: Runtime = {
-  sim: createSim(course),
+  sim: createSim(playedCourse()),
   clock: createClock(),
   prev: createPose(),
   pose: createPose(),
-  recording: createRecording(COURSE.seed),
+  recording: createRecording(playedCourse().seed),
   flight: null,
   ground: terrainHeight(0, 0),
   // one-shot animation cues set by GameLoop on sim events, consumed by Skier.tsx
@@ -64,18 +61,32 @@ export function trackGround(events: SimEvent[]) {
   runtime.ground = flightGround(runtime.flight, airTime)
 }
 
-/** New run from the menu, the pause screen or the results; does nothing mid-run. */
-export function startRun() {
-  if (!canSendPhase({ type: 'START' })) return
-  initAudio()
-  resetInput()
+/** Puts a fresh skier at the start of the course being played. */
+function resetRun() {
+  const course = playedCourse()
   runtime.sim = createSim(course)
   runtime.clock = createClock()
   trackGround([])
   poseOf(runtime.sim.skier, runtime.ground, runtime.prev)
   poseOf(runtime.sim.skier, runtime.ground, runtime.pose)
-  runtime.recording = createRecording(COURSE.seed)
+  runtime.recording = createRecording(course.seed)
   runtime.takeoff = runtime.landing = 0
+}
+
+/** Changes the course, on the screens before and after a run only: during one (paused or not) it does nothing. */
+export function switchCourse(course: Course) {
+  const { phase } = useGame.getState()
+  if (phase === 'playing' || phase === 'paused') return
+  setPlayedCourse(course)
+  resetRun()
+}
+
+/** New run from the menu, the pause screen or the results; does nothing mid-run. */
+export function startRun() {
+  if (!canSendPhase({ type: 'START' })) return
+  initAudio()
+  resetInput()
+  resetRun()
   useGame.getState().newGame()
   sendPhase({ type: 'START' })
 }
@@ -92,10 +103,16 @@ function saveRun(name = `run-${new Date().toISOString().replaceAll(/[:.]/gu, '-'
 }
 
 // Dev-only handle for poking at the sim from the console / test scripts:
-// `__powder.sim`, `__powder.recording`, `__powder.saveRun('crash-on-kicker')`.
+// `__powder.sim`, `__powder.recording`, `__powder.saveRun('crash-on-kicker')`, and between runs `__powder.playSeed(2)`.
 if (import.meta.env.DEV) {
   const handle = Object.defineProperties(
-    { runtime, saveRun },
+    {
+      runtime,
+      saveRun,
+      playSeed: (seed: number) => {
+        switchCourse(generateCourse(seed))
+      },
+    },
     {
       sim: { get: () => runtime.sim, enumerable: true },
       recording: { get: () => runtime.recording, enumerable: true },
