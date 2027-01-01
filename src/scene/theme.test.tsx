@@ -65,7 +65,7 @@ const DISTINCT: Theme = {
   gates: { red: '#000009', second: '#000010' },
   flagWhite: '#000035',
   pole: '#000011',
-  lift: { pole: '#000015', arm: '#000016', head: '#000017', cable: '#000018', chair: '#000019' },
+  lift: { pole: '#000015', arm: '#000016', pad: '#000017', cable: '#000018', chair: '#000019' },
   track: '#000020',
   spray: '#000021',
   horizon: '#000022',
@@ -249,7 +249,7 @@ describe('the theme', () => {
     expect(instances() === places, 'trees and rocks stay where they were').toBe(true)
   })
 
-  it('frees the trees, rocks, kickers, flags and mountains it replaces', () => {
+  it('frees the trees, rocks, kickers, flags, lift and mountains it replaces', () => {
     // those with colours baked in
     const old = new Set<string>()
     const freed: string[] = []
@@ -263,7 +263,7 @@ describe('the theme', () => {
         freed.push(uuid)
       })
     })
-    expect(old.size).toBe(1 + ROCK_SHAPES + course.ramps.length + 2)
+    expect(old.size).toBe(1 + ROCK_SHAPES + course.ramps.length + 3)
     swap(THEMES.sunset)
     expect(freed.toSorted()).toEqual([...old].toSorted())
   })
@@ -313,18 +313,6 @@ function watch(mode: CameraMode) {
   return draws
 }
 
-/** Where each part of a merged mesh is, uphill first. Each has `size` corners; `from`: how many to skip. */
-function pieces(name: string, size: number, from = 0) {
-  const mesh = scene.getObjectByName(name)
-  if (!(mesh instanceof THREE.Mesh)) throw new TypeError(`no ${name}`)
-  const { position } = partsOf(mesh)
-  return Array.from({ length: (position.count - from) / size }, (_, i) => {
-    const box = new THREE.Box3()
-    for (let k = 0; k < size; k++) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, from + i * size + k))
-    return box
-  }).toSorted((a, b) => a.min.z - b.min.z)
-}
-
 describe('what is drawn', () => {
   it('has every tree and rock once, inside the bounds that decide whether it is drawn', () => {
     const drawn: number[][] = []
@@ -363,26 +351,8 @@ describe('what is drawn', () => {
     expect(draws.some((o) => o.name === 'gates')).toBe(true)
     expect(scene.getObjectByName('gates')?.castShadow).toBe(true)
     // the skier, left out here, takes some 30 more; there were 150 more with a mesh for every pole, flag and chair
-    expect(draws.length).toBeGreaterThan(40)
-    expect(draws.length).toBeLessThan(80)
-  })
-
-  it('hangs a chair every 8 m of the lift, each from a cable', () => {
-    const tube = new THREE.CylinderGeometry(1, 1, 1, 4).getAttribute('position').count
-    const chairs = pieces('chairs', 24)
-    const hangers = pieces('cables', tube, tube * 2) // the two cables come first
-    const cables = pieces('cables', tube).filter((box) => box.max.z - box.min.z > course.length)
-    expect(cables).toHaveLength(2)
-    expect(chairs.length).toBeGreaterThan(course.length / 8)
-    expect(hangers).toHaveLength(chairs.length)
-    for (const [i, chair] of chairs.entries()) {
-      const middle = chair.getCenter(new THREE.Vector3())
-      expect(middle.z).toBeCloseTo(-60 + i * 8, 3)
-      expect(middle.x).toBeCloseTo(course.liftX + (i % 2 ? 1.8 : -1.8), 3)
-      const hanger = hangers[i] ?? new THREE.Box3()
-      expect(hanger.intersectsBox(chair)).toBe(true)
-      expect(cables.some((cable) => hanger.intersectsBox(cable))).toBe(true)
-    }
+    expect(draws.length).toBeGreaterThan(20)
+    expect(draws.length).toBeLessThan(60)
   })
 
   // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.6 million

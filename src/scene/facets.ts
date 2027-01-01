@@ -30,3 +30,34 @@ export class Facets {
     return g
   }
 }
+
+/** Takes a point near a thing, counted from the snow at its foot, to its place in the geometry. */
+export type Place = (x: number, y: number, z: number) => Point
+
+/** An upright tube with a lid. */
+export function tube(
+  facets: Facets,
+  place: Place,
+  color: THREE.Color,
+  sides: number,
+  [y0, r0]: [number, number],
+  [y1, r1]: [number, number],
+) {
+  const around = (i: number, r: number, y: number) => {
+    const angle = (i / sides) * Math.PI * 2
+    return place(Math.cos(angle) * r, y, Math.sin(angle) * r)
+  }
+  for (let i = 0; i < sides; i++) {
+    const out = ((i + 0.5) / sides) * Math.PI * 2
+    facets.add([around(i, r0, y0), around(i + 1, r0, y0), around(i + 1, r1, y1), around(i, r1, y1)], color, [
+      Math.cos(out),
+      0,
+      Math.sin(out),
+    ])
+  }
+  facets.add(
+    Array.from({ length: sides }, (_, i) => around(i, r1, y1)),
+    color,
+    [0, 1, 0],
+  )
+}

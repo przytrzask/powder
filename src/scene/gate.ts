@@ -1,13 +1,11 @@
 import * as THREE from 'three'
 
 import type { Gate } from '../game/course'
-import { Facets, type Point } from './facets'
+import { Facets, type Place, type Point, tube } from './facets'
 import { drawnSnowHeight } from './snowMesh'
 import type { Theme } from './theme'
 
 type Colors = Pick<Theme, 'gates' | 'flagWhite' | 'pole' | 'snow'>
-/** Takes a point near a flag, counted from the snow at the foot of its pole, to its place in the world. */
-type Place = (x: number, y: number, z: number) => Point
 
 const FOOT = -0.4 // how deep poles go into the snow (m), so they never float over a dip
 const HEAP = { bottom: -0.3, top: 0.26, width: 0.42, topWidth: 0.1 }
@@ -21,27 +19,6 @@ const LIFT = 1 // how far faces lean up towards the light (see `catchLight`)
 function cloth(facets: Facets, points: readonly Point[], color: THREE.Color, [x, y, z]: Point) {
   facets.add(points, color, [x, y, z])
   facets.add(points, color, [-x, -y, -z])
-}
-
-/** An upright tube with a lid. */
-function tube(facets: Facets, place: Place, color: THREE.Color, sides: number, [y0, r0]: [number, number], [y1, r1]: [number, number]) {
-  const around = (i: number, r: number, y: number) => {
-    const angle = (i / sides) * Math.PI * 2
-    return place(Math.cos(angle) * r, y, Math.sin(angle) * r)
-  }
-  for (let i = 0; i < sides; i++) {
-    const out = ((i + 0.5) / sides) * Math.PI * 2
-    facets.add([around(i, r0, y0), around(i + 1, r0, y0), around(i + 1, r1, y1), around(i, r1, y1)], color, [
-      Math.cos(out),
-      0,
-      Math.sin(out),
-    ])
-  }
-  facets.add(
-    Array.from({ length: sides }, (_, i) => around(i, r1, y1)),
-    color,
-    [0, 1, 0],
-  )
 }
 
 /** A pole in a small heap of snow. */
