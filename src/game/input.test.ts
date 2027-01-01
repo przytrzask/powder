@@ -17,6 +17,7 @@ beforeEach(() => {
   target = new EventTarget()
   vi.stubGlobal('window', target)
   resetInput()
+  useGame.setState({ camera: 'classic' })
   detach = attachInput()
 })
 
@@ -39,6 +40,71 @@ describe('game keys', () => {
     expect(key('keydown', 'Space')).toBe(false)
     expect(key('keydown', 'ArrowDown')).toBe(false)
     expect(readInput()).toMatchObject({ jump: false, jumpHeld: false, down: false })
+  })
+})
+
+/** What the skier is told to do, by name. */
+const doing = () => Object.entries(readInput()).flatMap(([name, on]) => (on ? [name] : []))
+
+describe('arrows', () => {
+  beforeEach(() => {
+    useGame.setState({ phase: 'playing' })
+  })
+
+  it.each([
+    ['classic', { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }],
+    ['chase', { ArrowLeft: 'right', ArrowRight: 'left', ArrowUp: 'down', ArrowDown: 'up' }],
+  ] as const)('follow the %s camera', (camera, arrows) => {
+    useGame.setState({ camera })
+    for (const [code, action] of Object.entries(arrows)) {
+      key('keydown', code)
+      expect(doing()).toEqual([action])
+      key('keyup', code)
+      expect(doing()).toEqual([])
+    }
+  })
+
+  const everyArrow = (['classic', 'chase'] as const).flatMap((camera) =>
+    ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((code) => [camera, code] as const),
+  )
+  it.each(everyArrow)('pressed in %s, %s keeps its meaning through camera changes until let go', (camera, code) => {
+    useGame.setState({ camera })
+    key('keydown', code)
+    const before = doing()
+    useGame.getState().cycleCamera()
+    key('keydown', code, true) // the keyboard repeats it in the new camera
+    expect(doing()).toEqual(before)
+    useGame.getState().cycleCamera()
+    expect(doing()).toEqual(before)
+    useGame.getState().cycleCamera()
+    key('keyup', code)
+    key('keydown', code)
+    expect(doing()).not.toEqual(before)
+  })
+
+  it('keep one action going while either of two keys for it is held', () => {
+    key('keydown', 'ArrowUp')
+    useGame.setState({ camera: 'chase' })
+    key('keydown', 'ArrowDown')
+    expect(doing()).toEqual(['up'])
+    key('keyup', 'ArrowUp')
+    expect(doing()).toEqual(['up'])
+    key('keyup', 'ArrowDown')
+    expect(doing()).toEqual([])
+  })
+
+  it('take the new meaning on a fresh press, even if the last keyup never came', () => {
+    key('keydown', 'ArrowUp')
+    useGame.setState({ camera: 'chase' })
+    key('keydown', 'ArrowUp')
+    expect(doing()).toEqual(['down'])
+  })
+
+  it('keep their meaning when the camera changes on the pause screen', () => {
+    key('keydown', 'ArrowDown')
+    useGame.setState({ phase: 'paused' })
+    useGame.setState({ camera: 'chase', phase: 'playing' })
+    expect(doing()).toEqual(['down'])
   })
 })
 

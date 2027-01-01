@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 
 import { SCORE } from '../game/config'
+import { useGame } from '../game/store'
 import { Overlay } from './Overlay'
 
 // the real one puts a dev handle on `window`, which Node doesn't have
@@ -13,6 +14,20 @@ it('tells players to let go of a grab before landing', () => {
 
 it('tells players that kickers raise the multiplier, up to its maximum, and hops fade', () => {
   expect(renderToStaticMarkup(<Overlay />)).toContain(`new kickers raise the combo (up to ×${SCORE.maxMultiplier}), flat-snow tricks fade`)
+})
+
+it.each([
+  ['classic', 'brake · backflip in air', 'tuck · frontflip in air'],
+  ['chase', 'tuck · frontflip in air', 'brake · backflip in air'],
+] as const)('lists what the arrows do in the %s camera', (camera, up, down) => {
+  // static markup reads the store's initial state
+  const initial = useGame.getInitialState()
+  const before = initial.camera
+  initial.camera = camera
+  const html = renderToStaticMarkup(<Overlay />)
+  initial.camera = before
+  expect(html).toContain(`<kbd>↑</kbd><span>${up}</span>`)
+  expect(html).toContain(`<kbd>↓</kbd><span>${down}</span>`)
 })
 
 it('tells screen readers which skier, camera and time of day are selected', () => {

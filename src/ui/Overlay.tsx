@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 
 import { SCORE } from '../game/config'
+import { ARROWS } from '../game/input'
 import { startRun } from '../game/runtime'
-import { CAMERA_MODES, CHARACTERS, type Option, sendPhase, TIMES_OF_DAY, useGame } from '../game/store'
+import { CAMERA_MODES, type CameraMode, CHARACTERS, type Option, sendPhase, TIMES_OF_DAY, useGame } from '../game/store'
 import { attachMenuKeys } from './menuKeys'
 import { Screen } from './Screen'
 
@@ -140,10 +141,13 @@ function Toasts() {
   )
 }
 
-const CONTROLS: [string, string][] = [
+const UP_DOWN = { up: 'brake · backflip in air', down: 'tuck · frontflip in air' }
+
+/** ↑ and ↓ depend on the camera; every camera has the same rows, so the card keeps its height. */
+const controlsFor = (camera: CameraMode): [string, string][] => [
   ['← →', 'turn · spin in air'],
-  ['↑', 'brake · backflip in air'],
-  ['↓', 'tuck · frontflip in air'],
+  ['↑', UP_DOWN[ARROWS[camera].ArrowUp]],
+  ['↓', UP_DOWN[ARROWS[camera].ArrowDown]],
   ['Space', 'jump · pop at the lip of a kicker'],
   ['Shift', 'Safety grab (hold in air)'],
   ['X', 'Mute grab (hold in air)'],
@@ -156,6 +160,20 @@ const CONTROLS: [string, string][] = [
   ['Esc', 'pause'],
 ]
 
+function Controls() {
+  const camera = useGame((s) => s.camera)
+  return (
+    <div className="controls">
+      {controlsFor(camera).map(([k, v]) => (
+        <div key={v}>
+          {k ? <kbd>{k}</kbd> : <span />}
+          <span>{v}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Menu() {
   return (
     <Screen>
@@ -166,14 +184,7 @@ function Menu() {
       <CharacterPicker />
       <CameraPicker />
       <TimeOfDayPicker />
-      <div className="controls">
-        {CONTROLS.map(([k, v]) => (
-          <div key={v}>
-            {k ? <kbd>{k}</kbd> : <span />}
-            <span>{v}</span>
-          </div>
-        ))}
-      </div>
+      <Controls />
     </Screen>
   )
 }
