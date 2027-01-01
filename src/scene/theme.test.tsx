@@ -24,7 +24,7 @@ vi.mock(import('@react-three/fiber'), async (original) => ({
 vi.mock('./Skier', () => ({ Skier: () => null }))
 
 const { poseOf } = await import('../game/loop')
-const { runtime } = await import('../game/runtime')
+const { runtime, trackGround } = await import('../game/runtime')
 const { useGame } = await import('../game/store')
 const { course } = await import('../game/course')
 const { ROCK_SHAPES } = await import('./rock')
@@ -333,7 +333,8 @@ describe('what is drawn', () => {
     for (let i = 0; i < 60; i++) advance((time += 0.05)) // the camera glides over
     for (let z = 0; z <= course.length; z += 25) {
       runtime.sim.skier.z = z
-      poseOf(runtime.sim.skier, runtime.prev)
+      trackGround([]) // as GameLoop does after every step
+      poseOf(runtime.sim.skier, runtime.ground, runtime.prev)
       advance((time += 0.05))
       scene.updateMatrixWorld()
       camera.updateMatrixWorld()
