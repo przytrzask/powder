@@ -76,7 +76,8 @@ export function Features() {
         <RampMesh key={`${r.x}:${r.z}`} ramp={r} />
       ))}
       <Gates />
-      <Chairlift />
+      {/* a course without poles has no lift */}
+      {course.obstacles.some((o) => o.kind === 'pole') && <Chairlift />}
     </>
   )
 }
