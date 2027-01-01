@@ -44,8 +44,33 @@ describe('judgeLanding', () => {
     expect(judgeLanding(Math.PI * 2, 0, 0, 1.2, Math.PI * 2)).toMatchObject({ name: '360' })
   })
 
-  it('names multi-flip corks', () => {
-    expect(judgeLanding(Math.PI * 6, -Math.PI * 4, 0, 2)).toMatchObject({ clean: true, name: 'Double Cork 1080' })
+  it.each([
+    [1, 2, 0, 'safety', 'Cork 360', 'Misty 360', 845],
+    [1, 3, 0, 'safety', 'Cork 540', 'Misty 540', 1105],
+    [1, 4, 0.5, 'mute', 'Cork 720 Mute', 'Misty 720 Mute', 1593],
+    [1, 2, 0.5, 'safety', 'Cork 360 Safety', 'Misty 360 Safety', 970],
+    [1, 2, 0.5, 'tail', 'Cork 360 Tail Grab', 'Misty 360 Tail Grab', 989],
+    [2, 6, 0, 'safety', 'Double Cork 1080', 'Double Misty 1080', 2795],
+  ] as const)(
+    '%i flip(s) with %i half spins, %f s of %s: %s backwards, %s forwards, same points',
+    (flips, halfSpins, held, grab, cork, misty, points) => {
+      const flip = flips * Math.PI * 2
+      for (const spin of [halfSpins * Math.PI, -halfSpins * Math.PI]) {
+        expect(judgeLanding(spin, flip, held, 2, 0, grab)).toMatchObject({ clean: true, name: cork, points })
+        expect(judgeLanding(spin, -flip, held, 2, 0, grab)).toMatchObject({ clean: true, name: misty, points })
+      }
+    },
+  )
+
+  it('keeps the names of plain flips and spins, in both directions', () => {
+    const names = [
+      [0, 1],
+      [0, -1],
+      [0, -2],
+      [1, 0],
+      [-1, 0],
+    ].map(([spins = 0, flips = 0]) => judgeLanding(spins * Math.PI * 2, flips * Math.PI * 2, 0, 1.2))
+    expect(names).toMatchObject(['Backflip', 'Frontflip', 'Double Frontflip', '360', '360'].map((name) => ({ name })))
   })
 
   it('lands a 180 switch', () => {

@@ -3,11 +3,12 @@ import { useFrame } from '@react-three/fiber'
 import { Fragment, type ReactNode, type Ref, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
-import { PHYS } from '../game/config'
+import { LOOP, PHYS } from '../game/config'
 import { runtime } from '../game/runtime'
 import { CHARACTERS, type CharacterId, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
 import type { GrabKind } from '../game/tricks'
+import { createAirTurn } from './airTurn'
 import { flexAt, lieOf, surfaceOf } from './footing'
 import { CRASH_POSE, GRAB_HOLD, poseTarget, READY } from './skierPoses'
 import {
@@ -73,6 +74,10 @@ function lieAmount(p: number) {
   if (p > 0.8) return 1 - smooth((p - 0.8) / 0.2)
   return 1
 }
+
+const UP = new THREE.Vector3(0, 1, 0)
+const LEVEL = new THREE.Quaternion()
+const up = new THREE.Vector3()
 
 /** One spring per number of a pose, or of a part of it. */
 type Spring = { x: number; v: number }
@@ -282,6 +287,7 @@ export function Skier() {
     incline: spring(),
     tucked: spring(),
     stance: createStance(),
+    airTurn: createAirTurn(),
   })
   const gear = useRef<THREE.Group>(null!)
   const loose = useRef<Loose[]>([])
@@ -290,7 +296,7 @@ export function Skier() {
   const wasCrashed = useRef(false)
   const moves = useRef({ takeoff: 0, landing: 0, plant: [0, 0] as [number, number], turnSide: 0, calm: 0 })
   // last frame's angles, for turn, spin and flip speeds
-  const last = useRef({ heading: 0, yaw: 0, flip: 0, turnRate: 0, spinVel: 0, flipVel: 0 })
+  const last = useRef({ heading: 0, yaw: 0, flip: 0, airTime: 0, turnRate: 0, spinVel: 0, flipVel: 0 })
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 1 / 20)
@@ -300,18 +306,32 @@ export function Skier() {
     const crashed = s.crashT > 0
     const ps = moves.current
     const joints = parts.current
-    const { follower, holds, elbows, incline, tucked, stance } = springs.current
+    const { follower, holds, elbows, incline, tucked, stance, airTurn } = springs.current
+
+    // How the body is turned in the air. This goes by the sim's time as drawn, so it stops with a paused game.
+    const airTime = s.airborne ? s.airTime - (1 - runtime.clock.alpha) * LOOP.dt : 0
+    if (!s.airborne || airTime < last.current.airTime) airTurn.land()
+    const home = at.heading + (s.switchStance ? Math.PI : 0)
+    const air = s.airborne
+      ? airTurn.step(
+          { home, spin: at.yaw - home, flip: at.flip, left: Math.max(0, (runtime.flight?.end ?? Infinity) - airTime) },
+          airTime - last.current.airTime,
+        )
+      : null
+    last.current.airTime = airTime
+    const spun = air ? home + air.spin : at.yaw
+    const flipped = air ? air.flip : at.flip
 
     // how fast the heading, spin and flip are turning (smoothed: frames without a sim step read 0)
     const lt = last.current
     if (dt > 0) {
       lt.turnRate = damp(lt.turnRate, wrap(at.heading - lt.heading) / dt, 12, dt)
-      lt.spinVel = damp(lt.spinVel, s.airborne ? wrap(at.yaw - lt.yaw) / dt : 0, 14, dt)
-      lt.flipVel = damp(lt.flipVel, s.airborne ? wrap(at.flip - lt.flip) / dt : 0, 14, dt)
+      lt.spinVel = damp(lt.spinVel, s.airborne ? wrap(spun - lt.yaw) / dt : 0, 14, dt)
+      lt.flipVel = damp(lt.flipVel, s.airborne ? wrap(flipped - lt.flip) / dt : 0, 14, dt)
     }
     lt.heading = at.heading
-    lt.yaw = at.yaw
-    lt.flip = at.flip
+    lt.yaw = spun
+    lt.flip = flipped
 
     if (crashed && !wasCrashed.current) {
       crashYaw.current = 0
@@ -347,7 +367,7 @@ export function Skier() {
       ps.takeoff = ps.landing = runtime.takeoff = runtime.landing = 0
       ps.plant = [0, 0]
       // go limp, then gather the arms and legs in again to stand up; the boots stay on
-      const limp = p > 0.8 ? poseTarget(s, ps, { spinVel: 0, tuck: 0, flipDir: 0 }) : CRASH_POSE
+      const limp = p > 0.8 ? poseTarget(s, ps, { spinVel: 0, tuck: 0, flipDir: 0, fold: 0, sense: 1 }) : CRASH_POSE
       applyPose(joints, follower.step(limp, false, true, dt), holds.step(null, dt), elbows, dt)
       return
     }
@@ -355,6 +375,8 @@ export function Skier() {
     root.current.position.set(at.x, at.ground + at.y, at.z)
     yaw.current = s.airborne ? at.yaw : dampAngle(yaw.current, at.yaw, 18, dt)
     root.current.rotation.y = yaw.current
+    if (air) pivot.current.quaternion.setFromAxisAngle(UP, -yaw.current).multiply(air.pose)
+    else pivot.current.quaternion.slerp(LEVEL, 1 - Math.exp(-20 * dt))
     // +1 riding forwards, -1 switch: flips which local side is the inside of the turn
     const facing = Math.cos(yaw.current - at.heading) >= 0 ? 1 : -1
 
@@ -386,7 +408,13 @@ export function Skier() {
     runtime.takeoff = runtime.landing = 0
     ps.takeoff = Math.max(0, ps.takeoff - dt)
     ps.landing = Math.max(0, ps.landing - dt)
-    let target = poseTarget(s, ps, { spinVel: lt.spinVel, tuck: clamp(tuck, 0, 1), flipDir: Math.sign(lt.flipVel) })
+    let target = poseTarget(s, ps, {
+      spinVel: lt.spinVel,
+      tuck: clamp(tuck, 0, 1) * (1 - (air?.cork ?? 0)),
+      flipDir: Math.sign(lt.flipVel),
+      fold: air?.fold ?? 0,
+      sense: air?.sense ?? 1,
+    })
 
     if (grounded) {
       const { torsoTurn, headTurn } = target
@@ -431,10 +459,10 @@ export function Skier() {
         x: at.x,
         z: at.z,
         y: at.ground + at.y,
-        yaw: yaw.current,
+        yaw: air ? 2 * Math.atan2(air.pose.y, air.pose.w) : yaw.current, // where the skis point, however the body lies over
         scale: SCALE,
         airborne: s.airborne,
-        upright: s.airborne ? 1 - THREE.MathUtils.smoothstep(Math.abs(wrap(at.flip)), 0.1, 1) : 1,
+        upright: air ? 1 - THREE.MathUtils.smoothstep(up.copy(UP).applyQuaternion(air.pose).angleTo(UP), 0.1, 1) : 1,
         held: Math.max(hands[0].amount, hands[1].amount),
         load: grounded ? Math.max(carveLoad, ps.landing / LANDING_TIME) : 0,
         landing: flight && { in: flight.end - s.airTime, x: flight.x, z: flight.z },
@@ -447,8 +475,6 @@ export function Skier() {
     // Flips rotate around the body's centre, which drops as the knees pull up into a tuck or grab.
     pivot.current.position.y = damp(pivot.current.position.y, target.pelvis[1] + 0.05, 12, dt)
     body.current.position.y = -pivot.current.position.y
-    pivot.current.rotation.z = 0
-    pivot.current.rotation.x = s.airborne ? -at.flip : dampAngle(pivot.current.rotation.x, 0, 20, dt)
   })
 
   const addLoose = (mesh: THREE.Object3D | null) => {
