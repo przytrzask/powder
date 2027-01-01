@@ -7,6 +7,7 @@ import type { Mesh, Vector3 } from 'three'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Pose } from '../game/loop'
+import type { Input } from '../game/sim'
 import type { GrabKind } from '../game/tricks'
 
 const models = vi.hoisted(() => {
@@ -173,6 +174,17 @@ const GRABS: [grab: GrabKind, hand: 0 | 1][] = [
   ['mute', 0],
   ['tail', 1],
 ]
+const NO_KEYS: Input = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jump: false,
+  jumpHeld: false,
+  grab: false,
+  mute: false,
+  tail: false,
+}
 const SKI_THICKNESS = 0.045 // art/lowpoly.py
 const BOOT_HEIGHT = 0.1375 // ankle to the boot's sole
 
@@ -629,6 +641,93 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
       for (let frame = 0; frame < 15; frame++) {
         drawn.play(1 / 60)
         expectBootsOnLegsAndSkis()
+      }
+    }
+  })
+
+  /** Jumps off a big kicker through the real sim: `keys` by seconds in the air, `each` after every frame up there. */
+  function fly(keys: (airTime: number) => Partial<Input>, each: () => void) {
+    const ramp = course.ramps.find((r) => r.h > 2)
+    if (!ramp) throw new Error('no big kicker')
+    const sim = createSim(course)
+    runtime.sim = sim
+    runtime.clock.alpha = 1
+    Object.assign(sim.skier, { x: ramp.x, z: ramp.z + ramp.l / 2 - 1, speed: 16, pop: 0.6, onRamp: ramp })
+    trackGround([])
+    for (let frame = 0; frame < 200 && (frame < 20 || sim.skier.airborne); frame++) {
+      for (let i = 0; i < 2; i++) {
+        poseOf(sim.skier, runtime.ground, runtime.prev)
+        const pressed = sim.skier.airborne ? keys(sim.skier.airTime) : {}
+        trackGround(stepSim(sim, { ...NO_KEYS, ...pressed }, 1 / 120))
+      }
+      drawPose()
+      drawn.play(1 / 60)
+      if (sim.skier.airborne) each()
+    }
+    expect(sim.skier.airborne).toBe(false)
+    expect(sim.skier.crashT).toBe(0)
+  }
+
+  /** Whether the skis pass through each other. */
+  function skisCollide() {
+    const [a, b] = [part('Ski', 0), part('Ski', 1)]
+    const p = new THREE.Vector3()
+    for (let along = -0.85; along <= 0.85; along += 0.03) {
+      for (const edge of [-0.06, 0, 0.06]) {
+        b.worldToLocal(p.set(edge, 0, along).applyMatrix4(a.matrixWorld))
+        if (Math.abs(p.x) < 0.065 && Math.abs(p.y) < SKI_THICKNESS && Math.abs(p.z) < 0.85) return true
+      }
+    }
+    return false
+  }
+  /** Radians between the way the two skis point. */
+  const skisApart = () => {
+    const [a, b] = [0, 1].map((i) => new THREE.Vector3(0, 0, 1).transformDirection(part('Ski', i).matrixWorld))
+    return a && b ? a.angleTo(b) : 0
+  }
+
+  const grip = (hand: number) => gloveToSki(part('Forearm', hand), drawn.parts('Ski'))
+
+  it.each((['up', 'down'] as const).flatMap((flip) => (['left', 'right'] as const).map((spin) => [flip, spin] as const)))(
+    'crosses the skis in a cork without them touching, with and without grabs (%s and %s)',
+    (flip, spin) => {
+      const grabs = [
+        [null, 1],
+        ['grab', 1],
+        ['mute', 0],
+        ['tail', 1],
+      ] as const
+      for (const [grab, hand] of grabs) {
+        const seen = { crossed: 0, held: 0 }
+        fly(
+          (t) => ({ [flip]: t < 0.45, [spin]: t < 1.15, ...(grab && { [grab]: t > 0.3 && t < 1.6 }) }),
+          () => {
+            seen.crossed = Math.max(seen.crossed, skisApart())
+            expect(skisCollide()).toBe(false)
+            seen.held = runtime.sim.skier.grabbing ? seen.held + 1 : 0
+            // a quarter of a second to get there, then the hand stays on
+            if (seen.held > 15 && seen.held % 6 === 0) expect(grip(hand)).toBeLessThan(0.02)
+          },
+        )
+        expect(seen.crossed).toBeGreaterThan(0.35)
+        expect(part('Ski', 0).getWorldDirection(new THREE.Vector3()).z).toBeGreaterThan(0.9) // down the hill again
+      }
+    },
+  )
+
+  it('keeps the skis apart when a grab comes late in a cork, or changes', () => {
+    for (const [first, then] of [
+      ['mute', 'tail'],
+      ['tail', 'grab'],
+      ['grab', 'mute'],
+    ] as const) {
+      for (const from of [0, 0.5, 0.9]) {
+        fly(
+          (t) => ({ up: t < 1, left: t < 1, [first]: t >= from && t < from + 0.4, [then]: t >= from + 0.4 && t < from + 0.7 }),
+          () => {
+            expect(skisCollide()).toBe(false)
+          },
+        )
       }
     }
   })
