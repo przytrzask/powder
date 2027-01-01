@@ -1,11 +1,13 @@
 import { initAudio } from './audio'
 import { COURSE } from './config'
 import { course } from './course'
+import { type Flight, flightGround, planFlight } from './flight'
 import { resetInput } from './input'
 import { createClock, createPose, type FixedClock, lerpPose, type Pose, poseOf } from './loop'
 import { createRecording, type Recording } from './replay'
-import { createSim, type Sim } from './sim'
+import { createSim, type Sim, type SimEvent } from './sim'
 import { canSendPhase, sendPhase, useGame } from './store'
+import { terrainHeight } from './terrain'
 
 export { course } from './course'
 
@@ -19,6 +21,10 @@ type Runtime = {
   pose: Pose
   /** every step's input since the run started, for replays */
   recording: Recording
+  /** the jump being drawn */
+  flight: Flight | null
+  /** `Pose.ground` of the latest step */
+  ground: number
   takeoff: number
   landing: number
 }
@@ -30,6 +36,8 @@ export const runtime: Runtime = {
   prev: createPose(),
   pose: createPose(),
   recording: createRecording(COURSE.seed),
+  flight: null,
+  ground: terrainHeight(0, 0),
   // one-shot animation cues set by GameLoop on sim events, consumed by Skier.tsx
   takeoff: 0, // left the snow: legs snap straight, arms swing up
   landing: 0, // touched down: knees soak it up
@@ -38,7 +46,22 @@ export const runtime: Runtime = {
 const current = createPose()
 /** Updates `runtime.pose` for this frame (GameLoop calls it once per frame, after stepping). */
 export function drawPose() {
-  return lerpPose(runtime.prev, poseOf(runtime.sim.skier, current), runtime.clock.alpha, runtime.pose)
+  return lerpPose(runtime.prev, poseOf(runtime.sim.skier, runtime.ground, current), runtime.clock.alpha, runtime.pose)
+}
+
+/** After every sim step: works out what the skier is drawn over. */
+export function trackGround(events: SimEvent[]) {
+  const { sim } = runtime
+  const { x, z, airborne, airTime } = sim.skier
+  if (!airborne) {
+    runtime.flight = null
+    runtime.ground = terrainHeight(x, z)
+    return
+  }
+  // a late pop flies on from there, higher
+  if (!runtime.flight || events.some((e) => e.type === 'pop'))
+    runtime.flight = planFlight(sim, runtime.flight ? flightGround(runtime.flight, airTime) : terrainHeight(x, z))
+  runtime.ground = flightGround(runtime.flight, airTime)
 }
 
 /** New run from the menu, the pause screen or the results; does nothing mid-run. */
@@ -48,8 +71,9 @@ export function startRun() {
   resetInput()
   runtime.sim = createSim(course)
   runtime.clock = createClock()
-  poseOf(runtime.sim.skier, runtime.prev)
-  poseOf(runtime.sim.skier, runtime.pose)
+  trackGround([])
+  poseOf(runtime.sim.skier, runtime.ground, runtime.prev)
+  poseOf(runtime.sim.skier, runtime.ground, runtime.pose)
   runtime.recording = createRecording(COURSE.seed)
   runtime.takeoff = runtime.landing = 0
   useGame.getState().newGame()

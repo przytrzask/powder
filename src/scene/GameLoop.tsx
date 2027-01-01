@@ -8,7 +8,7 @@ import { attachInput, readInput } from '../game/input'
 import { advance, poseOf } from '../game/loop'
 import { attachAutoPause, pauseRun } from '../game/pause'
 import { record } from '../game/replay'
-import { drawPose, runtime } from '../game/runtime'
+import { drawPose, runtime, trackGround } from '../game/runtime'
 import { assistTarget, type Input, mainGrab, multiplier, type Skier as SkierState, stepSim, timeBonus, type SimEvent } from '../game/sim'
 import { sendPhase, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
@@ -121,7 +121,7 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
       // Fixed 120 Hz steps whatever the display rate; each step reads (and records) its own input,
       // so a jump tap reaches only the first step after the keydown.
       advance(runtime.clock, delta, () => {
-        poseOf(s, runtime.prev)
+        poseOf(s, runtime.ground, runtime.prev)
         const input = readInput()
         if (mode === 'chase') {
           // looking downhill mirrors the screen: keep ← meaning "towards screen left"
@@ -131,7 +131,9 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
         }
         record(runtime.recording, input)
         lastInput.current = input
-        handle(stepSim(sim, input, LOOP.dt))
+        const events = stepSim(sim, input, LOOP.dt)
+        trackGround(events)
+        handle(events)
         return !sim.finished
       })
       // the step that finishes the run has just silenced the ambience: updating it would turn it back on
