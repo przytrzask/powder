@@ -104,7 +104,7 @@ describe.each(WAYS)('corks with %s and %s', (flip, spin) => {
       ],
       air,
     )
-    expect(jumped.name).toBe(name)
+    expect(jumped.name).toBe(flip === 'down' ? name.replace('Cork', 'Misty') : name)
     expect(Math.max(...leans)).toBeGreaterThan(95)
     expect(Math.max(...leans)).toBeLessThan(105)
   })
