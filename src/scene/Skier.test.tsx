@@ -646,13 +646,13 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   })
 
   /** Jumps off a big kicker through the real sim: `keys` by seconds in the air, `each` after every frame up there. */
-  function fly(keys: (airTime: number) => Partial<Input>, each: () => void) {
+  function fly(keys: (airTime: number) => Partial<Input>, each: () => void, switchStance = false) {
     const ramp = course.ramps.find((r) => r.h > 2)
     if (!ramp) throw new Error('no big kicker')
     const sim = createSim(course)
     runtime.sim = sim
     runtime.clock.alpha = 1
-    Object.assign(sim.skier, { x: ramp.x, z: ramp.z + ramp.l / 2 - 1, speed: 16, pop: 0.6, onRamp: ramp })
+    Object.assign(sim.skier, { x: ramp.x, z: ramp.z + ramp.l / 2 - 1, speed: 16, pop: 0.6, onRamp: ramp, switchStance })
     trackGround([])
     for (let frame = 0; frame < 200 && (frame < 20 || sim.skier.airborne); frame++) {
       for (let i = 0; i < 2; i++) {
@@ -685,6 +685,42 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
     const [a, b] = [0, 1].map((i) => new THREE.Vector3(0, 0, 1).transformDirection(part('Ski', i).matrixWorld))
     return a && b ? a.angleTo(b) : 0
   }
+
+  /** Degrees the body lies over, from the boots to the head. */
+  const lying = () => {
+    const boots = joint(part('Boot', 0)).lerp(joint(part('Boot', 1)), 0.5)
+    return THREE.MathUtils.radToDeg(
+      joint(part('Head'))
+        .sub(boots)
+        .angleTo(new THREE.Vector3(0, 1, 0)),
+    )
+  }
+  /** How far down the hill the skis point, 1 … -1 back up it. */
+  const downhill = () => new THREE.Vector3(0, 0, 1).transformDirection(part('Ski').matrixWorld).z
+
+  it.each([
+    [false, 1],
+    [true, -1],
+  ])('lies over in a cork, head never straight down, and lands the way it set off (switch: %s)', (switchStance, way) => {
+    const seen = { most: 0, skis: 0, lying: 0 }
+    const watch = () => {
+      seen.most = Math.max(seen.most, lying())
+      seen.skis = Math.max(seen.skis, skisApart())
+      seen.lying = lying()
+    }
+    fly((t) => ({ up: t < 0.45, left: t < 0.75 }), watch, switchStance)
+    expect(seen.most).toBeGreaterThan(80)
+    expect(seen.most).toBeLessThan(135)
+    expect(seen.lying).toBeLessThan(15)
+    expect(downhill() * way).toBeGreaterThan(0.9)
+
+    // a plain backflip right after it goes straight over, skis side by side
+    Object.assign(seen, { most: 0, skis: 0 })
+    fly((t) => ({ up: t < 0.45 }), watch, switchStance)
+    expect(seen.most).toBeGreaterThan(165)
+    expect(seen.skis).toBeLessThan(0.13) // on the kicker and bumps each has a little of its own
+    expect(downhill() * way).toBeGreaterThan(0.9)
+  })
 
   const grip = (hand: number) => gloveToSki(part('Forearm', hand), drawn.parts('Ski'))
 

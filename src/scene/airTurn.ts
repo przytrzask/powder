@@ -25,6 +25,7 @@ const UPRIGHT = 0.16 // s before touchdown by which the glide is over...
 const EARLY = 0.15 // ...or this share of it, when the keys are let go late
 const MEET = 0.4 // s before touchdown in which a flip that won't be finished eases into the sim's pose...
 const MEET_RATE = 8 // rad/s, ...at this rate, unless that would be too late
+const OPEN = [0.1, 0.35] as const // s before touchdown in which the body opens up, whatever is left of the turn
 
 /** A spin or flip as drawn: with the keys while they are held, then gliding to where it will be at touchdown. */
 function createGlide(keyRate: number, period: number, firstCommit: number, commit: number) {
@@ -115,7 +116,7 @@ export function createAirTurn() {
     fold: 0,
   }
   const toSim = new THREE.Quaternion() // turned on top of the cork to end in the sim's pose
-  let mixed = false // the jump has both a flip and a spin
+  let mixed = false // the jump has a flip and a spin that both count, so the turn glides
   let turning = false // in a flip, which is its `dip`th
   let dip = 0
   let base = 0 // where the body faced as it began: the axis is level across that, or leans from there
@@ -138,12 +139,14 @@ export function createAirTurn() {
     const spins = spin.held || spin.letGo !== 0
     asSim = short > PHYS.landFlipTolerance || (short > 0 && !spins)
     // one that only just lands leans the way the sim will have it at touchdown
-    base = home + (short > 0 ? Math.round(spin.heldOn / Math.PI) * Math.PI : spin.at)
+    base = home
+    if (short > 0) base += Math.round(spin.heldOn / Math.PI) * Math.PI
+    else if (spin.letGo !== 0) base += spin.at // not for the first touch of a key, which may be taken back
   }
 
   /** The axis is chosen early in each flip and then stays: a spin added later only twists the body about itself. */
   const lean = ({ home }: Air, into: number, dt: number) => {
-    if (into < DECIDE) wanted = mixed && (spin.held || spin.letGo !== 0)
+    if (into < DECIDE) wanted = spin.held || spin.letGo !== 0
     if (wanted && (drawn.cork === 0 || into < FREE)) drawn.sense = spin.way || drawn.sense
     const apart = posed(from, home, 0).angleTo(posed(to, home, 1))
     drawn.cork = clamp(drawn.cork + ((wanted ? TIP_RATE : -TIP_RATE) * dt) / Math.max(apart, 1e-3), 0, 1)
@@ -160,8 +163,10 @@ export function createAirTurn() {
   }
 
   const step = (air: Air, dt: number) => {
-    if (dt <= 0 && mixed) return drawn // paused
-    mixed ||= air.flip !== 0 && air.spin !== 0
+    const both = air.flip !== 0 && air.spin !== 0
+    if (dt <= 0 && both) return drawn // paused
+    // a brush of the other key, which the sim takes back, leaves a plain flip or spin what it is
+    mixed ||= both && spin.letGo !== 0 && flip.letGo !== 0
     spin.step(air.spin, air.left, Math.max(dt, 1e-6), !mixed)
     flip.step(air.flip, air.left, Math.max(dt, 1e-6), !mixed)
 
@@ -177,12 +182,12 @@ export function createAirTurn() {
     }
     lean(air, into, dt)
     posed(drawn.pose, air.home, drawn.cork)
-    if (mixed) meetSim(air, dt)
+    meetSim(air, dt)
 
     // folded while lying over, open at both ends; between the two dips of a double it stays folded
     const flips = Math.abs(assistTarget(air.flip, TAU, PHYS.flipCommit, PHYS.flipCommit))
     const between = Math.abs(flip.at) > Math.PI && Math.abs(flip.at) < flips - Math.PI
-    drawn.fold = drawn.cork * Math.max(between ? 0.8 : 0, smoothstep(1 - Math.cos(flip.at), 0.15, 1.1))
+    drawn.fold = drawn.cork * smoothstep(air.left, ...OPEN) * Math.max(between ? 0.8 : 0, smoothstep(1 - Math.cos(flip.at), 0.15, 1.1))
     drawn.spin = spin.at
     drawn.flip = flip.at
     return drawn

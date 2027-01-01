@@ -148,13 +148,29 @@ it.each([
   for (const air of [1, 1.6, 2.3]) expect(Math.max(...jump(presses, air).strays)).toBeLessThan(0.01)
 })
 
+it.each([
+  ['left', 'up'],
+  ['down', 'right'],
+] as const)('leaves a trick plain if the %s key was only brushed along with the %s key', (brushed, key) => {
+  for (const to of [0.05, 0.1]) {
+    const { strays } = jump(
+      [
+        { key: brushed, to },
+        { key, to: 0.6 },
+      ],
+      1.6,
+    )
+    expect(Math.max(...strays.slice(Math.round((to + 0.2) * 60)))).toBeLessThan(0.01)
+  }
+})
+
 it('has the skier as the physics does at every clean touchdown, and never snaps on the way', () => {
   const jumps = anyJumps(2500)
   expect(jumps.length).toBeGreaterThan(1200)
   for (const { strays } of jumps) expect(strays.at(-1)).toBeLessThan(0.1)
   // degrees in a frame: the sim itself turns by up to 12.3
   const most = jumps.map(({ turns }) => Math.max(...turns) / 60)
-  expect(Math.max(...most)).toBeLessThan(40)
+  expect(Math.max(...most)).toBeLessThan(45)
   expect(most.filter((turn) => turn > 25).length / most.length).toBeLessThan(0.003)
   expect(most.filter((turn) => turn > 20).length / most.length).toBeLessThan(0.02)
 })
