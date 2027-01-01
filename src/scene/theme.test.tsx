@@ -63,8 +63,8 @@ const DISTINCT: Theme = {
   rock: '#ff0000',
   deck: '#000008',
   gates: { red: '#000009', second: '#000010' },
+  flagWhite: '#000035',
   pole: '#000011',
-  runIn: { small: '#000012', medium: '#000013', big: '#000014' },
   lift: { pole: '#000015', arm: '#000016', head: '#000017', cable: '#000018', chair: '#000019' },
   track: '#000020',
   spray: '#000021',
@@ -86,9 +86,9 @@ const DISTINCT: Theme = {
   deckRim: '#000028',
   deckBank: '#000029',
 }
-/** What the meshes of `DISTINCT` are drawn with: everything but the air and lights, 22 to 25, and the sky, from 30 on. */
-const MESH_COLORS = Array.from({ length: 29 }, (_, i) => i + 1)
-  .filter((n) => n !== 7 && (n < 22 || n > 25))
+/** What the meshes of `DISTINCT` are drawn with: everything but the air and lights, 22 to 25, and the sky, 30 to 34; 12 to 14 are free. */
+const MESH_COLORS = Array.from({ length: 35 }, (_, i) => i + 1)
+  .filter((n) => n !== 7 && (n < 12 || n > 14) && (n < 22 || n > 25) && (n < 30 || n > 34))
   .map((n) => `#${String(n).padStart(6, '0')}`)
 
 const hex = (c: THREE.Color) => (c.r > 0 && c.g === 0 && c.b === 0 ? DISTINCT.rock : `#${c.getHexString()}`)
@@ -99,7 +99,8 @@ function colorsOf(o: THREE.Object3D) {
   const geometry: unknown = o.geometry
   const material: unknown = o.material
   if (material instanceof THREE.MeshStandardMaterial && material.map) return []
-  if (material instanceof THREE.MeshStandardMaterial && material.vertexColors && geometry instanceof THREE.BufferGeometry) {
+  const painted = (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshLambertMaterial) && material.vertexColors
+  if (painted && geometry instanceof THREE.BufferGeometry) {
     const baked: unknown = geometry.getAttribute('color')
     if (!(baked instanceof THREE.BufferAttribute)) throw new TypeError(`${o.type} has no colours baked in`)
     return Array.from({ length: baked.count }, (_, i) => hex(new THREE.Color().fromBufferAttribute(baked, i)))
@@ -213,7 +214,7 @@ describe('the theme', () => {
     expect(look().colors).toContain(THEMES.morning.trunk)
     swap(DISTINCT)
     expect(look()).toEqual({
-      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock],
+      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock].toSorted(),
       lights: ['#000024', '#000025', 5, '#000023', 1, 6, 7, 2, 3, 4],
       air: ['#000022', '#000022'],
       // the dome, then clouds and mountains
@@ -248,7 +249,7 @@ describe('the theme', () => {
     expect(instances() === places, 'trees and rocks stay where they were').toBe(true)
   })
 
-  it('frees the trees, rocks, kickers and mountains it replaces', () => {
+  it('frees the trees, rocks, kickers, flags and mountains it replaces', () => {
     // those with colours baked in
     const old = new Set<string>()
     const freed: string[] = []
@@ -262,7 +263,7 @@ describe('the theme', () => {
         freed.push(uuid)
       })
     })
-    expect(old.size).toBe(1 + ROCK_SHAPES + course.ramps.length + 1)
+    expect(old.size).toBe(1 + ROCK_SHAPES + course.ramps.length + 2)
     swap(THEMES.sunset)
     expect(freed.toSorted()).toEqual([...old].toSorted())
   })
@@ -279,6 +280,50 @@ function partsOf(mesh: { type: string; geometry: unknown }) {
 }
 
 const byPlace = ([xa = 0, za = 0]: number[], [xb = 0, zb = 0]: number[]) => za - zb || xa - xb
+
+/** The scene through this camera at 1280×800: `draws` gives every mesh once for each time it is drawn now, into the shadows too. */
+function watch(mode: CameraMode) {
+  act(() => {
+    useGame.setState({ camera: mode })
+  })
+  const { camera } = root.render(<World />).getState()
+  if (!(camera instanceof THREE.PerspectiveCamera)) throw new TypeError('no perspective camera')
+  // as in World.tsx
+  Object.assign(camera, { near: 1, far: 260, aspect: 1.6 })
+  camera.updateProjectionMatrix()
+  const sun = scene.children.find((o) => o instanceof THREE.DirectionalLight)
+  if (!sun) throw new Error('no sun')
+  const seen = new THREE.Frustum()
+  let time = 1
+  const draws = () => {
+    advance((time += 0.05))
+    scene.updateMatrixWorld()
+    camera.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    seen.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const meshes: { type: string; name: string; geometry: unknown }[] = []
+    scene.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      if (!o.frustumCulled || seen.intersectsObject(o)) meshes.push(o)
+      if (o.castShadow && sun.shadow.getFrustum().intersectsObject(o)) meshes.push(o)
+    })
+    return meshes
+  }
+  for (let i = 0; i < 60; i++) advance((time += 0.05)) // the camera glides over
+  return draws
+}
+
+/** Where each part of a merged mesh is, uphill first. Each has `size` corners; `from`: how many to skip. */
+function pieces(name: string, size: number, from = 0) {
+  const mesh = scene.getObjectByName(name)
+  if (!(mesh instanceof THREE.Mesh)) throw new TypeError(`no ${name}`)
+  const { position } = partsOf(mesh)
+  return Array.from({ length: (position.count - from) / size }, (_, i) => {
+    const box = new THREE.Box3()
+    for (let k = 0; k < size; k++) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, from + i * size + k))
+    return box
+  }).toSorted((a, b) => a.min.z - b.min.z)
+}
 
 describe('what is drawn', () => {
   it('has every tree and rock once, inside the bounds that decide whether it is drawn', () => {
@@ -312,41 +357,49 @@ describe('what is drawn', () => {
     }
   })
 
+  it('starts a run with few draw calls in chase, all gates in one of them', () => {
+    const draws = watch('chase')()
+    expect(scene.getObjectsByProperty('name', 'gates')).toHaveLength(1)
+    expect(draws.some((o) => o.name === 'gates')).toBe(true)
+    expect(scene.getObjectByName('gates')?.castShadow).toBe(true)
+    // the skier, left out here, takes some 30 more; there were 150 more with a mesh for every pole, flag and chair
+    expect(draws.length).toBeGreaterThan(40)
+    expect(draws.length).toBeLessThan(80)
+  })
+
+  it('hangs a chair every 8 m of the lift, each from a cable', () => {
+    const tube = new THREE.CylinderGeometry(1, 1, 1, 4).getAttribute('position').count
+    const chairs = pieces('chairs', 24)
+    const hangers = pieces('cables', tube, tube * 2) // the two cables come first
+    const cables = pieces('cables', tube).filter((box) => box.max.z - box.min.z > course.length)
+    expect(cables).toHaveLength(2)
+    expect(chairs.length).toBeGreaterThan(course.length / 8)
+    expect(hangers).toHaveLength(chairs.length)
+    for (const [i, chair] of chairs.entries()) {
+      const middle = chair.getCenter(new THREE.Vector3())
+      expect(middle.z).toBeCloseTo(-60 + i * 8, 3)
+      expect(middle.x).toBeCloseTo(course.liftX + (i % 2 ? 1.8 : -1.8), 3)
+      const hanger = hangers[i] ?? new THREE.Box3()
+      expect(hanger.intersectsBox(chair)).toBe(true)
+      expect(cables.some((cable) => hanger.intersectsBox(cable))).toBe(true)
+    }
+  })
+
   // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.6 million
   it.each([
     ['chase', 550_000],
     ['classic', 450_000],
   ] as const)('stays under the limit of triangles in %s straight down the slope, shadows included', (mode, limit) => {
-    act(() => {
-      useGame.setState({ camera: mode })
-    })
-    const { camera } = root.render(<World />).getState()
-    if (!(camera instanceof THREE.PerspectiveCamera)) throw new TypeError('no perspective camera')
-    // as in World.tsx, at 1280×800
-    Object.assign(camera, { near: 1, far: 260, aspect: 1.6 })
-    camera.updateProjectionMatrix()
-    const sun = scene.children.find((o) => o instanceof THREE.DirectionalLight)
-    if (!sun) throw new Error('no sun')
-    const seen = new THREE.Frustum()
-    let time = 1
+    const draws = watch(mode)
     let most = 0
-    for (let i = 0; i < 60; i++) advance((time += 0.05)) // the camera glides over
     for (let z = 0; z <= course.length; z += 25) {
       runtime.sim.skier.z = z
       trackGround([]) // as GameLoop does after every step
       poseOf(runtime.sim.skier, runtime.ground, runtime.prev)
-      advance((time += 0.05))
-      scene.updateMatrixWorld()
-      camera.updateMatrixWorld()
-      sun.shadow.updateMatrices(sun)
-      seen.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      let total = 0
-      scene.traverseVisible((o) => {
-        if (!(o instanceof THREE.Mesh)) return
-        if (seen.intersectsObject(o)) total += partsOf(o).triangles
-        if (o.castShadow && sun.shadow.getFrustum().intersectsObject(o)) total += partsOf(o).triangles
-      })
-      most = Math.max(most, total)
+      most = Math.max(
+        most,
+        draws().reduce((total, o) => total + partsOf(o).triangles, 0),
+      )
     }
     expect(most).toBeGreaterThan(100_000)
     expect(most).toBeLessThan(limit)

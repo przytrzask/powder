@@ -31,7 +31,7 @@ const RAMP_SIZES: readonly [RampSize, ...RampSize[]] = [
   { w: 5.5, l: 7, h: 2.2 },
 ]
 const LIFT_SPACING = 60
-// length of the flagged approach in front of each kicker
+// length of the approach in front of each kicker
 export const RAMP_RUN_IN = 15
 // Snow kept clear before and after each gate's line: as long an approach as a kicker's run-in, and room to turn away
 // after the gate.
@@ -64,7 +64,7 @@ export function generateCourse(seed = COURSE.seed): Course {
 
   const clearOf = (x: number, z: number, d: number) =>
     obstacles.every((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > (o.r + d) ** 2) &&
-    // keep the run-in (with its marker flags) and the landing zone of every ramp clear
+    // keep the run-in and the landing zone of every ramp clear
     ramps.every((r) => Math.abs(r.x - x) > r.w / 2 + d + 3 || z < r.z - r.l / 2 - RAMP_RUN_IN - 3 || z > r.z + 20 + r.h * 12)
 
   // Features along the fall line: alternate ramps and gate pairs.

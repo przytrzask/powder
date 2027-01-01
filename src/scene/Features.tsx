@@ -1,12 +1,14 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { RAMP_RUN_IN, type Gate, type Ramp } from '../game/course'
+import type { Ramp } from '../game/course'
 import { course } from '../game/runtime'
 import { terrainHeight } from '../game/terrain'
 import { FinishLine } from './FinishLine'
+import { gatesGeometry } from './gate'
 import { rampGeometry } from './ramp'
-import { type Theme, useTheme } from './theme'
+import { useTheme } from './theme'
 
 function RampMesh({ ramp }: { ramp: Ramp }) {
   const deck = useTheme((t) => t.deck)
@@ -26,89 +28,55 @@ function RampMesh({ ramp }: { ramp: Ramp }) {
   )
 }
 
-// Run-in markers: flag pairs that narrow toward the kicker, pennants streaming downhill.
-// Colour tells the size, like piste difficulty: green small, blue medium, black big.
-const RUN_IN_PAIRS = 4
-function rampColor(h: number, { small, medium, big }: Theme['runIn']) {
-  if (h < 1) return small
-  if (h < 2) return medium
-  return big
-}
-
-const pennant = (() => {
-  const g = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0, 0.8), new THREE.Vector2(1.5, 0.4)]))
-  g.rotateY(-Math.PI / 2) // tip points downhill (+z)
-  return g
-})()
-
-function RunInFlag({ x, z, side, color }: { x: number; z: number; side: number; color: string }) {
+/**
+ * All gates in one mesh. Not in stretches, as the trees are: together they have about as many triangles as 20 trees, so
+ * leaving some out would save next to nothing.
+ */
+function Gates() {
+  const gates = useTheme((t) => t.gates)
+  const flagWhite = useTheme((t) => t.flagWhite)
   const pole = useTheme((t) => t.pole)
+  const snow = useTheme((t) => t.snow)
+  const geometry = useMemo(() => gatesGeometry(course.gates, { gates, flagWhite, pole, snow }), [gates, flagWhite, pole, snow])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+    },
+    [geometry],
+  )
   return (
-    <group position={[x, terrainHeight(x, z), z]}>
-      <mesh position={[0, 1.1, 0]} castShadow>
-        <cylinderGeometry args={[0.05, 0.05, 2.2, 5]} />
-        <meshStandardMaterial color={pole} />
-      </mesh>
-      {/* rolled outward so the arrow shape reads from the top-down camera */}
-      <mesh geometry={pennant} position={[0, 1.4, 0]} rotation={[0, 0, -side * 1.1]} castShadow>
-        <meshStandardMaterial color={color} side={THREE.DoubleSide} />
-      </mesh>
-    </group>
+    <mesh name="gates" geometry={geometry} castShadow>
+      <meshLambertMaterial vertexColors />
+    </mesh>
   )
 }
 
-function RunInFlags({ ramp }: { ramp: Ramp }) {
-  const sizes = useTheme((t) => t.runIn)
-  const color = rampColor(ramp.h, sizes)
-  const start = ramp.z - ramp.l / 2
-  const flags = []
-  for (let i = 0; i < RUN_IN_PAIRS; i++) {
-    const t = i / (RUN_IN_PAIRS - 1) // 0 = nearest the kicker
-    const z = start - 2 - t * (RAMP_RUN_IN - 2)
-    const half = ramp.w / 2 + 0.4 + t * 3
-    for (const side of [-1, 1]) flags.push(<RunInFlag key={`${i}:${side}`} x={ramp.x + side * half} z={z} side={side} color={color} />)
+const CABLE_Y = 8.2
+
+/** The lift's chairs, and the cables with the hangers on them: two meshes, as they are too many for one each. */
+function liftGeometry() {
+  const hangers = [-1.8, 1.8].map((dx) =>
+    new THREE.CylinderGeometry(0.03, 0.03, course.length + 200, 4)
+      .rotateX(Math.PI / 2)
+      .translate(course.liftX + dx, CABLE_Y, course.length / 2),
+  )
+  const chairs: THREE.BufferGeometry[] = []
+  for (let row = -60; row < course.length + 100; row += 16) {
+    for (const [x, z] of [
+      [course.liftX - 1.8, row],
+      [course.liftX + 1.8, row + 8],
+    ] as const) {
+      hangers.push(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 4).translate(x, CABLE_Y - 0.9, z))
+      chairs.push(new THREE.BoxGeometry(1.3, 0.5, 0.7).translate(x, CABLE_Y - 1.9, z))
+    }
   }
-  return <>{flags}</>
-}
-
-function Flag({ x, z, color }: { x: number; z: number; color: string }) {
-  const pole = useTheme((t) => t.pole)
-  return (
-    <group position={[x, terrainHeight(x, z), z]}>
-      <mesh position={[0, 0.9, 0]} castShadow>
-        <cylinderGeometry args={[0.04, 0.04, 1.8, 5]} />
-        <meshStandardMaterial color={pole} />
-      </mesh>
-      <mesh position={[0.3, 1.5, 0]} castShadow>
-        <boxGeometry args={[0.6, 0.45, 0.04]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-    </group>
-  )
-}
-
-function GateMesh({ gate }: { gate: Gate }) {
-  const color = useTheme((t) => t.gates[gate.color])
-  return (
-    <>
-      <Flag x={gate.x - gate.halfWidth} z={gate.z} color={color} />
-      <Flag x={gate.x + gate.halfWidth} z={gate.z} color={color} />
-    </>
-  )
+  return { cables: mergeGeometries(hangers), chairs: mergeGeometries(chairs) }
 }
 
 function Chairlift() {
   const colors = useTheme((t) => t.lift)
   const poles = course.obstacles.filter((o) => o.kind === 'pole')
-  const length = course.length + 200
-  const cableY = 8.2
-  const chairs = useMemo(() => {
-    const list: { x: number; z: number }[] = []
-    for (let z = -60; z < course.length + 100; z += 16) {
-      list.push({ x: course.liftX - 1.8, z }, { x: course.liftX + 1.8, z: z + 8 })
-    }
-    return list
-  }, [])
+  const { cables, chairs } = useMemo(() => liftGeometry(), [])
 
   return (
     <group>
@@ -128,24 +96,12 @@ function Chairlift() {
           </mesh>
         </group>
       ))}
-      {[-1.8, 1.8].map((dx) => (
-        <mesh key={dx} position={[course.liftX + dx, cableY, course.length / 2]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.03, 0.03, length, 4]} />
-          <meshStandardMaterial color={colors.cable} />
-        </mesh>
-      ))}
-      {chairs.map((c) => (
-        <group key={`${c.x}:${c.z}`} position={[c.x, cableY, c.z]}>
-          <mesh position={[0, -0.9, 0]}>
-            <cylinderGeometry args={[0.03, 0.03, 1.8, 4]} />
-            <meshStandardMaterial color={colors.cable} />
-          </mesh>
-          <mesh position={[0, -1.9, 0]} castShadow>
-            <boxGeometry args={[1.3, 0.5, 0.7]} />
-            <meshStandardMaterial color={colors.chair} roughness={0.5} />
-          </mesh>
-        </group>
-      ))}
+      <mesh name="cables" geometry={cables}>
+        <meshStandardMaterial color={colors.cable} />
+      </mesh>
+      <mesh name="chairs" geometry={chairs} castShadow>
+        <meshStandardMaterial color={colors.chair} roughness={0.5} />
+      </mesh>
     </group>
   )
 }
@@ -156,12 +112,7 @@ export function Features() {
       {course.ramps.map((r) => (
         <RampMesh key={`${r.x}:${r.z}`} ramp={r} />
       ))}
-      {course.ramps.map((r) => (
-        <RunInFlags key={`run-in:${r.x}:${r.z}`} ramp={r} />
-      ))}
-      {course.gates.map((g) => (
-        <GateMesh key={`${g.x}:${g.z}`} gate={g} />
-      ))}
+      <Gates />
       <Chairlift />
       <FinishLine />
     </>

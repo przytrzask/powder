@@ -40,10 +40,10 @@ export type Theme = {
   deckBank: string
   /** by `Gate['color']` */
   gates: { red: string; second: string }
-  /** gate and run-in flag poles */
+  /** gate poles */
   pole: string
-  /** run-in pennants by kicker size */
-  runIn: { small: string; medium: string; big: string }
+  /** the band across a gate's flags */
+  flagWhite: string
   lift: { pole: string; arm: string; head: string; cable: string; chair: string }
   /** the groove, and the shaded edge that shows falling snow against the piste in classic */
   track: string
@@ -57,7 +57,6 @@ type Upcoming = {
   trackEdge: string
 }
 
-const RUN_IN = { small: '#3fae4f', medium: '#2f6fdb', big: '#23262d' }
 const LIFT_HEAD = '#f2c230'
 
 const sunset: Theme & Upcoming = {
@@ -88,7 +87,7 @@ const sunset: Theme & Upcoming = {
   deckBank: '#d2cfe6',
   gates: { red: '#de1a4d', second: '#1a5f9f' },
   pole: '#2b2440',
-  runIn: RUN_IN,
+  flagWhite: '#ffffff',
   lift: { pole: '#2b2440', arm: '#2b2440', head: LIFT_HEAD, cable: '#2b2440', chair: '#4a4063' },
   track: '#9a8fc4',
   trackEdge: '#fff3e6',
@@ -121,7 +120,7 @@ const morning: Theme & Upcoming = {
   deckBank: '#d6e3f2',
   gates: { red: '#d61f3c', second: '#1d5fd6' },
   pole: '#22262e',
-  runIn: RUN_IN,
+  flagWhite: '#ffffff',
   lift: { pole: '#22262e', arm: '#22262e', head: LIFT_HEAD, cable: '#22262e', chair: '#6f5a5e' },
   track: '#7fa3d2',
   trackEdge: '#ffffff',
