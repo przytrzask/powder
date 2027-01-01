@@ -120,4 +120,4 @@ it('builds the scene of another course and frees what it replaces', async () => 
   })
   expect(freed.size).toBeGreaterThan(30)
   expect(kept.size).toBeLessThan(10) // the banner, the sky and the spray
-})
+}, 20_000) // builds the slope twice, which takes CI seconds
