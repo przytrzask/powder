@@ -8,7 +8,7 @@ import type { Theme } from './theme'
 
 type Colors = Theme['lift']
 
-const CABLE = { y: 8.2, aside: 1.8, radius: 0.03, beyond: 100 } // `beyond`: how far it runs on past the start and the finish (m)
+const CABLE = { high: 8.2, aside: 1.8, radius: 0.03, beyond: 100 } // `high`: over the snow at a pole; `beyond`: how far it runs on past the start and the finish (m)
 const CHAIR_EVERY = 16 // on each cable
 const FOOT = -0.4 // how deep poles and pads go into the snow (m), so they never float over a dip
 /** The yellow pad is as thick as the circle you hit (`r` of the pole). */
@@ -37,7 +37,6 @@ export function chairGeometry(colors: Colors) {
   const facets = new Facets()
   const [frame, cloth] = [new THREE.Color(colors.pole), new THREE.Color(colors.chair)]
   box(facets, [0, -0.72, -0.3], [0.07, 1.5, 0.07], frame, 'y') // hangs from the cable, behind the back
-  box(facets, [0, -1.44, -0.34], [1.5, 0.07, 0.07], frame, 'x')
   box(facets, [0, -2.05, 0.08], [1.5, 0.12, 0.56], cloth)
   facets.add(backRest(-0.18), cloth, [0, 0, 1])
   facets.add(backRest(-0.2), cloth, [0, 0, -1])
@@ -55,36 +54,67 @@ export function poleGeometry({ x, z, r, h }: Obstacle, colors: Colors) {
   const [steel, arm, pad] = [new THREE.Color(colors.pole), new THREE.Color(colors.arm), new THREE.Color(colors.pad)]
   tube(facets, asIs, steel, 7, [PAD.height, 0.25], [h, 0.18])
   box(facets, [0, h - 0.4, 0], [4.2, 0.25, 0.35], arm)
-  for (const side of [-1, 1]) box(facets, [side * CABLE.aside, CABLE.y + 0.1, 0], [0.16, 0.2, 1.3], arm) // the wheels the cables run on
+  for (const side of [-1, 1]) box(facets, [side * CABLE.aside, CABLE.high + 0.13, 0], [0.16, 0.2, 1.3], arm) // the wheels that hold the cables
   tube(facets, asIs, pad, 8, [FOOT, r], [PAD.height, r])
   tube(facets, asIs, steel, 8, [PAD.band[0], r + 0.015], [PAD.band[1], r + 0.015])
   return facets.geometry().translate(x, terrainHeight(x, z), z)
 }
 
+type Line = Pick<Course, 'liftX' | 'length' | 'obstacles'>
+
+/** The corners of the cables, seen from the side: straight from pole to pole, and level beyond the first and the last. */
+function cableLine({ length, obstacles }: Line) {
+  const held = obstacles
+    .filter((o) => o.kind === 'pole')
+    .map(({ x, z }) => ({ y: terrainHeight(x, z) + CABLE.high, z }))
+    .toSorted((a, b) => a.z - b.z)
+  const [first = { y: CABLE.high, z: 0 }] = held
+  const last = held.at(-1) ?? first
+  return [{ y: first.y, z: -CABLE.beyond }, ...held, { y: last.y, z: length + CABLE.beyond }]
+}
+
 /** Where the chairs hang: in turn on the cable that runs down the slope and on the one that runs back up. */
-export const chairSpots = ({ liftX, length }: Pick<Course, 'liftX' | 'length'>) => {
-  const spots: { x: number; z: number; uphill: boolean }[] = []
-  for (let z = -60; z < length + CABLE.beyond; z += CHAIR_EVERY)
-    spots.push({ x: liftX - CABLE.aside, z, uphill: false }, { x: liftX + CABLE.aside, z: z + CHAIR_EVERY / 2, uphill: true })
+export function chairSpots(course: Line) {
+  const line = cableLine(course)
+  const spots: { x: number; y: number; z: number; uphill: boolean }[] = []
+  for (let i = 0; i * (CHAIR_EVERY / 2) < course.length + CABLE.beyond + 60; i++) {
+    const z = i * (CHAIR_EVERY / 2) - 60
+    const next = line.findIndex((corner) => corner.z >= z)
+    const [a, b] = [line[next - 1], line[next]]
+    if (!a || !b) continue
+    const uphill = i % 2 === 1
+    spots.push({
+      x: course.liftX + (uphill ? CABLE.aside : -CABLE.aside),
+      y: THREE.MathUtils.mapLinear(z, a.z, b.z, a.y, b.y),
+      z,
+      uphill,
+    })
+  }
   return spots
 }
 
-/** All poles and chairs of a lift in one geometry: together they have about as many triangles as 70 trees. */
-export function liftGeometry(course: Pick<Course, 'liftX' | 'length' | 'obstacles'>, colors: Colors) {
+/** All poles and chairs of a lift in one geometry: together they have about as many triangles as 70 pines. */
+export function liftGeometry(course: Line, colors: Colors) {
   const down = chairGeometry(colors)
   const up = down.clone().rotateY(Math.PI)
   return mergeGeometries([
-    ...chairSpots(course).map(({ x, z, uphill }) => (uphill ? up : down).clone().translate(x, CABLE.y, z)),
+    ...chairSpots(course).map(({ x, y, z, uphill }) => (uphill ? up : down).clone().translate(x, y, z)),
     ...course.obstacles.filter((o) => o.kind === 'pole').map((o) => poleGeometry(o, colors)),
   ])
 }
 
 /** Both cables. A geometry of their own, as they throw no shadow. */
-export const cablesGeometry = ({ liftX, length }: Pick<Course, 'liftX' | 'length'>) =>
-  mergeGeometries(
-    [-CABLE.aside, CABLE.aside].map((aside) =>
-      new THREE.CylinderGeometry(CABLE.radius, CABLE.radius, length + 2 * CABLE.beyond, 4)
-        .rotateX(Math.PI / 2)
-        .translate(liftX + aside, CABLE.y, length / 2),
+export function cablesGeometry(course: Line) {
+  const line = cableLine(course)
+  return mergeGeometries(
+    [-CABLE.aside, CABLE.aside].flatMap((aside) =>
+      line.slice(1).map((to, i) => {
+        const from = line[i] ?? to
+        const [rise, run] = [to.y - from.y, to.z - from.z]
+        return new THREE.CylinderGeometry(CABLE.radius, CABLE.radius, Math.hypot(rise, run), 4, 1, true)
+          .rotateX(Math.PI / 2 - Math.atan2(rise, run))
+          .translate(course.liftX + aside, (from.y + to.y) / 2, (from.z + to.z) / 2)
+      }),
     ),
   )
+}

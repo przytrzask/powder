@@ -23,19 +23,29 @@ const boxOf = (points: THREE.Vector3[]) => new THREE.Box3().setFromPoints(points
 describe('the lift', () => {
   it('hangs a chair every 8 m, in turn from either cable, those going back up turned round', () => {
     const spots = chairSpots(course)
-    const cables = boxOf(corners(cablesGeometry(course)))
-    const chair = boxOf(corners(chairGeometry(COLORS)))
+    const cables = new THREE.Mesh(cablesGeometry(course), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
     expect(spots.length).toBeGreaterThan(course.length / 8)
-    for (const [i, { x, z, uphill }] of spots.entries()) {
+    for (const [i, { x, y, z, uphill }] of spots.entries()) {
       expect(z).toBe(-60 + i * 8)
       expect(x).toBeCloseTo(course.liftX + (uphill ? 1.8 : -1.8), 6)
       expect(uphill).toBe(i % 2 === 1)
-      expect(cables.min.z < z && z < cables.max.z + 0.01).toBe(true)
+      // (a hair aside: right through the middle of a tube, a ray slips between its sides)
+      const [cable] = new THREE.Raycaster(new THREE.Vector3(x + 0.005, 20, z - 0.01), new THREE.Vector3(0, -1, 0)).intersectObject(cables)
+      expect(Math.abs((cable?.point.y ?? 0) - y), `cable over the chair at ${z} m`).toBeLessThan(0.05)
     }
     // the hanger reaches the cable and no further
-    const middle = (cables.min.y + cables.max.y) / 2
-    expect(middle + chair.max.y).toBeGreaterThan(cables.min.y)
-    expect(middle + chair.max.y).toBeLessThan(cables.max.y + 0.01)
+    expect(Math.abs(boxOf(corners(chairGeometry(COLORS))).max.y)).toBeLessThan(0.05)
+  })
+
+  it('runs its cables along the underside of the wheels on every pole', () => {
+    const cables = corners(cablesGeometry(course))
+    for (const pole of poles) {
+      const wheels = corners(poleGeometry(pole, COLORS), COLORS.arm).filter(({ z }) => Math.abs(z - pole.z) > 0.5)
+      const here = cables.filter(({ z }) => Math.abs(z - pole.z) < 0.1)
+      expect(here.length).toBeGreaterThan(0)
+      const gap = boxOf(wheels).min.y - boxOf(here).max.y
+      expect(Math.abs(gap), `pole at ${pole.z} m`).toBeLessThan(0.05)
+    }
   })
 
   it('has chairs with a seat to sit on, a back behind it and a bar in front', () => {
