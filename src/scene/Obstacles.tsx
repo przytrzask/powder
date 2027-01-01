@@ -9,9 +9,9 @@ import { SnowMarks } from './SnowMarks'
 import { stretches } from './stretches'
 import { useTheme } from './theme'
 
-// How much slope (m) is drawn or left out as one. Trees have the most triangles, so theirs is cut finer, left and right
-// of the middle apart. Rocks have few, but each of their shapes is a draw call.
-const TREES = { length: 50, width: 100 }
+// How much slope (m) is drawn or left out as one. Trees have the most triangles, so theirs is cut finer, across
+// the slope too. Rocks have few, but each of their shapes is a draw call.
+const TREES = { length: 50, width: 35 }
 const ROCKS = { length: 250 }
 
 function useStretches(wanted: (o: Obstacle) => boolean, { length, width }: { length: number; width?: number }) {

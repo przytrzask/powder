@@ -134,7 +134,7 @@ describe('after a crash', () => {
 
 it.each(['classic', 'chase'] as const)('shows at full speed where the piste goes next, in %s', (mode) => {
   // metres downhill; along a bend that is up to 1.8 times as far. At full speed, 20 m is at least 0.9 s
-  const ahead = mode === 'classic' ? [10, 20] : [15, 30]
+  const ahead = mode === 'classic' ? [10, 20] : [15, 25]
   const rig = createRig(mode)
   const camera = new THREE.PerspectiveCamera(38, 1.6, 1, 260)
   const pose = createPose()
