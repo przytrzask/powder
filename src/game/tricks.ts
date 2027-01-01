@@ -38,8 +38,8 @@ export function judgeLanding(
   const flipWord = FLIP_WORDS[Math.min(flips, 4)]
   const spinPoints = halfSpins * SCORE.per180 * (1 + (halfSpins - 1) * 0.25)
   if (flips > 0 && halfSpins > 0) {
-    // flip + spin = off-axis cork, worth more than the parts
-    parts.push(`${flipWord}Cork ${halfSpins * 180}`)
+    // flip + spin = off-axis, worth more than the parts: a Cork going backwards, a Misty forwards
+    parts.push(`${flipWord}${flip < 0 ? 'Misty' : 'Cork'} ${halfSpins * 180}`)
     points += (flips * SCORE.perFlip + spinPoints) * SCORE.corkBonus
   } else if (flips > 0) {
     parts.push(`${flipWord}${flip < 0 ? 'Frontflip' : 'Backflip'}`)
