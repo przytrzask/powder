@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { LOOP, PHYS } from './config'
-import { course, generateCourse } from './course'
+import { generateCourse, playedCourse } from './course'
 import { type Flight, flightGround, planFlight } from './flight'
 import { isRecording, unpackInput } from './replay'
 import { createSim, type Input, type Sim, stepSim } from './sim'
 import { terrainHeight } from './terrain'
 
+const course = playedCourse()
 const saved = import.meta.glob<unknown>('./replays/*.json', { eager: true, import: 'default' })
 const idle = unpackInput(0)
 

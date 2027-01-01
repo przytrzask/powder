@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { LOOP, PHYS } from '../game/config'
-import { course } from '../game/course'
+import { playedCourse } from '../game/course'
 import { createSim, type Input, stepSim } from '../game/sim'
 import { judgeLanding } from '../game/tricks'
 import { createAirTurn } from './airTurn'
@@ -31,7 +31,7 @@ const simPose = (spin: number, flip: number) =>
 
 /** Plays a jump of `air` seconds through the real sim and draws it at `fps`. */
 function jump(presses: Press[], air: number, fps = 60) {
-  const sim = createSim(course)
+  const sim = createSim(playedCourse())
   Object.assign(sim.skier, { airborne: true, y: 1000 }) // high up: the jump is cut off after `air`
   const turn = createAirTurn()
   const perFrame = 1 / LOOP.dt / fps

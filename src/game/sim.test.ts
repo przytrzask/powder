@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { PHYS, SCORE } from './config'
-import type { Course } from './course'
+import { type Course, generateCourse } from './course'
 import { createSim, stepSim, type Input, type SimEvent } from './sim'
 import { judgeLanding } from './tricks'
 
@@ -18,7 +18,14 @@ const idle: Input = {
 }
 const DT = 1 / 120
 
-const emptyCourse = (over: Partial<Course> = {}): Course => ({ obstacles: [], ramps: [], gates: [], liftX: -100, length: 5000, ...over })
+const emptyCourse = (over: Partial<Course> = {}): Course => ({
+  ...generateCourse(),
+  obstacles: [],
+  ramps: [],
+  gates: [],
+  length: 5000,
+  ...over,
+})
 
 function run(sim: ReturnType<typeof createSim>, seconds: number, input: (t: number) => Partial<Input> = () => ({})) {
   const events: SimEvent[] = []

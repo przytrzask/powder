@@ -27,7 +27,8 @@ extend({ Group: THREE.Group, Mesh: THREE.Mesh }) // <Canvas> does this in the ga
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
 const { PHYS } = await import('../game/config')
 const { createPose, poseOf } = await import('../game/loop')
-const { course, drawPose, runtime, trackGround } = await import('../game/runtime')
+const { drawPose, runtime, trackGround } = await import('../game/runtime')
+const { course } = runtime.sim
 const { createSim, stepSim } = await import('../game/sim')
 const { CHARACTERS, useGame } = await import('../game/store')
 const { terrainHeight } = await import('../game/terrain')

@@ -1,4 +1,4 @@
-import { course, type Ramp } from './course'
+import { playedCourse, type Ramp } from './course'
 
 // Visual snow surface: gentle rolls plus mogul fields, groomed flat under the kickers. Physics treats
 // the slope as flat, and everything that sits on the snow adds this height so nothing floats or sinks.
@@ -56,5 +56,11 @@ export function createTerrain(ramps: readonly Ramp[]) {
   }
 }
 
+let played = { course: playedCourse(), height: createTerrain(playedCourse().ramps) }
+
 /** The snow of the course being played. */
-export const terrainHeight = createTerrain(course.ramps)
+export function terrainHeight(x: number, z: number) {
+  const course = playedCourse()
+  if (course !== played.course) played = { course, height: createTerrain(course.ramps) }
+  return played.height(x, z)
+}

@@ -72,8 +72,8 @@ function handle(events: SimEvent[]) {
         break
       case 'finish': {
         silence()
-        const { time, style } = runtime.sim
-        const bonus = timeBonus(time)
+        const { time, style, course } = runtime.sim
+        const bonus = timeBonus(time, course.par)
         game.finish({ time, style, bonus, total: style + bonus })
         break
       }

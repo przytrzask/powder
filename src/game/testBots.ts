@@ -67,7 +67,7 @@ function play(course: Course, tricks: Trick[], maxTime: number, ride: (sim: Sim)
     if (now.some((e) => e.type === 'jump')) trick = pick(sim, tricks, jumps++)
     events.push(...now)
   }
-  return { sim, events, total: sim.style + timeBonus(sim.time) }
+  return { sim, events, total: sim.style + timeBonus(sim.time, course.par) }
 }
 
 export type Hopper = {

@@ -5,10 +5,10 @@ import { expect, it, vi } from 'vitest'
 import { COURSE } from '../game/config'
 
 // no renderer here: call the component as a plain function and read the elements it returns
-vi.mock(import('react'), async (original) => ({ ...(await original()), useMemo: (make) => make() }))
+vi.mock(import('react'), async (original) => ({ ...(await original()), useMemo: (make) => make(), useEffect: () => {} }))
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect: () => {}, fillText: () => {} }) }) })
 
-const { FinishLine } = await import('./FinishLine')
+const { FinishLine, FinishStrip } = await import('./FinishLine')
 
 type Props = { children?: ReactNode; position?: [number, number, number]; geometry?: THREE.BufferGeometry; fog?: boolean }
 type Drawn = { z: number; geometry: THREE.BufferGeometry | undefined; fog: boolean }
@@ -28,7 +28,8 @@ function meshes(node: ReactNode, z = 0): Drawn[] {
 }
 
 it('stands the banner, its sign and both posts on the line, clear of the fog', () => {
-  const [strip, ...upright] = meshes(FinishLine())
+  const upright = meshes(FinishLine())
+  const [strip] = meshes(FinishStrip())
   expect(upright).toHaveLength(4)
   for (const { z, fog } of upright) {
     expect(Math.abs(z - COURSE.length)).toBeLessThan(0.5)
