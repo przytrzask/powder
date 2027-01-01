@@ -1,6 +1,6 @@
 import type { RootState } from '@react-three/fiber'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Frame = (state: Pick<RootState, 'camera' | 'scene'>, delta: number) => void
 
@@ -39,10 +39,12 @@ const { LOOP, PHYS } = await import('../game/config')
 const { pauseRun } = await import('../game/pause')
 const { course, runtime, startRun, trackGround } = await import('../game/runtime')
 const { stepSim } = await import('../game/sim')
-const { unpackInput } = await import('../game/replay')
+const { replay, unpackInput } = await import('../game/replay')
 const { useGame } = await import('../game/store')
 const { terrainHeight } = await import('../game/terrain')
 const { GameLoop } = await import('./GameLoop')
+
+const { attachInput, resetInput } = await import('../game/input')
 
 const phase = () => useGame.getState().phase
 const view = { camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene() }
@@ -144,4 +146,77 @@ it('says when a hop pays less or nothing', () => {
     '+63 (hop pays 25%)',
     'no points until a new kicker',
   ])
+})
+
+const key = (type: 'keydown' | 'keyup', code: string) =>
+  window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat: false }))
+const hold = (code: string) => {
+  key('keydown', code)
+  runFrames(12)
+  key('keyup', code)
+}
+
+const onSnow = () => Object.assign(runtime.sim.skier, { x: 0, z: 20, y: 0, speed: 12, heading: 0, airborne: false, crashT: 0 })
+const inAir = () => Object.assign(onSnow(), { airborne: true, takeoff: 'snow', y: 3, vy: 6, spin: 0, flip: 0 })
+
+describe('the arrows in each camera', () => {
+  beforeEach(() => attachInput())
+
+  afterEach(() => {
+    resetInput()
+    useGame.setState({ camera: 'classic' })
+  })
+
+  it.each([
+    ['classic', 'ArrowUp', 'ArrowDown'],
+    ['chase', 'ArrowDown', 'ArrowUp'],
+  ] as const)('%s: %s brakes and backflips, %s tucks and frontflips', (camera, back, forward) => {
+    useGame.setState({ camera })
+    const s = runtime.sim.skier
+    onSnow()
+    hold(back)
+    expect(s.speed).toBeLessThan(11.5)
+    expect(s.tuck).toBe(false)
+    onSnow()
+    hold(forward)
+    expect(s.speed).toBeGreaterThan(12)
+    expect(s.tuck).toBe(true)
+    inAir()
+    hold(back)
+    expect(s.flip).toBeGreaterThan(1)
+    inAir()
+    hold(forward)
+    expect(s.flip).toBeLessThan(-1)
+  })
+
+  it.each(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])(
+    '%s held through a camera change mid-air keeps turning the same way',
+    (code) => {
+      const s = inAir()
+      const turned = () => s.flip + s.spin
+      key('keydown', code)
+      runFrames(6)
+      const before = turned()
+      useGame.getState().cycleCamera()
+      runFrames(6)
+      expect(Math.sign(turned())).toBe(Math.sign(before))
+      expect(Math.abs(turned())).toBeCloseTo(2 * Math.abs(before), 5)
+    },
+  )
+
+  it('records what the skier does, so a run in chase replays the same', () => {
+    useGame.setState({ camera: 'chase' })
+    pauseRun() // a run that is under way can't be started again
+    startRun()
+    for (const code of ['ArrowUp', 'ArrowLeft', 'Space']) {
+      key('keydown', code)
+      runFrames(20)
+      if (code === 'ArrowLeft') useGame.getState().cycleCamera()
+      runFrames(5)
+      key('keyup', code)
+    }
+    runFrames(20)
+    expect(replay(runtime.recording).sim.skier).toEqual(runtime.sim.skier)
+    expect(runtime.recording.inputs).toContain(8) // ↑ in chase is stored as a tuck
+  })
 })

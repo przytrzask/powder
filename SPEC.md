@@ -13,7 +13,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - Camera modes (C / title & pause screens, remembered in localStorage):
   - Classic: near top-down with slight tilt, narrow FOV; skier in upper third of screen, downhill = screen bottom
-  - Chase: third person behind the skier, follows the heading (not spins/flips) and the arc of a jump, under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative
+  - Chase: third person behind the skier, follows the heading (not spins/flips) and the arc of a jump, under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative, ↑/↓ swap (see Controls)
 - Snow with mogul bumps under a low sun, with long soft shadows. It has its own shading (`src/scene/snowMaterial.ts`): in the sun it is bright and slightly warm, never pure white; its shade takes the colour of the sky and stays light enough for dark rocks and trees to stand out in it. The change between the two is steepest around level snow, so gentle bumps show, hollows are slightly bluer and crests have a faint bright edge. Both colours come from the scene's lights, so the snow follows the theme: the sun gives its colour and direction, the sky light its colour and strength. How strong the sun is and what light comes from below only change other things
 - Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
 - All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes, the finish banner and the white of falling snow. There is one per time of day, and it changes only the looks: the same inputs give the same run and score in both. In `pnpm dev`, `__powderTheme('morning')` in the browser console switches in the middle of a run
@@ -46,18 +46,20 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 ## Controls (desktop keyboard only)
 
-| Key   | On ground         | In air             |
-| ----- | ----------------- | ------------------ |
-| ← / → | turn              | spin               |
-| ↑     | brake (slow down) | flip (backflip)    |
-| ↓     | tuck (speed up)   | flip (frontflip)   |
-| Space | jump              | —                  |
-| Shift | —                 | Safety grab (hold) |
-| X     | —                 | Mute grab (hold)   |
-| Z     | —                 | Tail grab (hold)   |
-| Enter | start / restart   |                    |
-| C     | switch camera     |                    |
-| Esc   | pause             |                    |
+| Key                      | On ground         | In air             |
+| ------------------------ | ----------------- | ------------------ |
+| ← / →                    | turn              | spin               |
+| ↑ in Classic, ↓ in Chase | brake (slow down) | flip (backflip)    |
+| ↓ in Classic, ↑ in Chase | tuck (speed up)   | flip (frontflip)   |
+| Space                    | jump              | —                  |
+| Shift                    | —                 | Safety grab (hold) |
+| X                        | —                 | Mute grab (hold)   |
+| Z                        | —                 | Tail grab (hold)   |
+| Enter                    | start / restart   |                    |
+| C                        | switch camera     |                    |
+| Esc                      | pause             |                    |
+
+The arrows follow the camera (`ARROWS` in `src/game/input.ts`). In Chase you stand behind the skier, so ↑ is away from you (tuck, frontflip) and ↓ towards you (brake, backflip), on the snow and in the air alike: tucking into a kicker goes into a frontflip in both cameras. ←/→ steer towards that side of the screen. A key's meaning is settled when it goes down and kept until it is let go, so switching cameras never turns a held turn, spin or flip round. Recordings store the meaning (`Input`), not the key. The controls legend on the title screen shows the chosen camera's keys.
 
 In menus, Tab moves between buttons and Space or Enter presses the focused one. Enter starts a run on the title and results screens when no button is focused; picking an option with the mouse doesn't focus it. When the window is shorter than a menu's card, the card scrolls: wheel, touch, arrow keys, Space (when no button is focused), or Tab to a button.
 

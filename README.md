@@ -12,17 +12,19 @@ pnpm format    # fix formatting
 
 ## Controls
 
-| Key   | On the snow                     | In the air  |
-| ----- | ------------------------------- | ----------- |
-| ← / → | turn                            | spin        |
-| ↑     | brake                           | backflip    |
-| ↓     | tuck                            | frontflip   |
-| Space | jump                            |             |
-| Shift |                                 | Safety grab |
-| X     |                                 | Mute grab   |
-| Z     |                                 | Tail grab   |
-| C     | switch camera (Classic / Chase) |             |
-| Esc   | pause                           |             |
+| Key   | On the snow                     | In the air                     |
+| ----- | ------------------------------- | ------------------------------ |
+| ← / → | turn                            | spin                           |
+| ↑     | brake · in Chase: tuck          | backflip · in Chase: frontflip |
+| ↓     | tuck · in Chase: brake          | frontflip · in Chase: backflip |
+| Space | jump                            |                                |
+| Shift |                                 | Safety grab                    |
+| X     |                                 | Mute grab                      |
+| Z     |                                 | Tail grab                      |
+| C     | switch camera (Classic / Chase) |                                |
+| Esc   | pause                           |                                |
+
+In the Chase camera ↑ and ↓ swap, on the snow and in the air: ↑ is away from you, ↓ towards you. A key held while you switch cameras keeps doing what it did until you let go.
 
 Let go of the arrows mid-air and the rotation finishes itself. Flip + spin = Cork.
 Press Space on a kicker to pop — the closer to the lip, the higher. Kickers come in three sizes.
@@ -58,7 +60,7 @@ Lint is [Ultracite](https://www.ultracite.ai)'s oxlint core preset, type-aware, 
 
 ## Replays
 
-The sim steps at a fixed 120 Hz whatever the display does, so the same inputs always give the same run. Every run is recorded (course seed + one input per step). In `pnpm dev`, after a run worth keeping (a bug, a great line), save it from the browser console:
+The sim steps at a fixed 120 Hz whatever the display does, so the same inputs always give the same run. Every run is recorded (course seed + one input per step: what the skier does, not which key was pressed, so the camera doesn't matter). In `pnpm dev`, after a run worth keeping (a bug, a great line), save it from the browser console:
 
 ```js
 __powder.saveRun('crash-on-big-kicker') // downloads crash-on-big-kicker.json
