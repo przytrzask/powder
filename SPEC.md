@@ -13,7 +13,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 - Camera modes (C / title & pause screens, remembered in localStorage):
   - Classic: near top-down with slight tilt, narrow FOV; skier in upper third of screen, downhill = screen bottom
-  - Chase: third person behind the skier, follows the heading (not spins/flips) and the arc of a jump, under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative
+  - Chase: third person behind the skier, follows the heading (not spins/flips) and the arc of a jump, under a sky with mountains; fog hides the map edge; ←/→ stay screen-relative, ↑/↓ swap (see Controls)
 - Snow with mogul bumps under a low sun, with long soft shadows. It has its own shading (`src/scene/snowMaterial.ts`): in the sun it is bright and slightly warm, never pure white; its shade takes the colour of the sky and stays light enough for dark rocks and trees to stand out in it. The change between the two is steepest around level snow, so gentle bumps show, hollows are slightly bluer and crests have a faint bright edge. Both colours come from the scene's lights, so the snow follows the theme: the sun gives its colour and direction, the sky light its colour and strength. How strong the sun is and what light comes from below only change other things
 - Each kicker stands on a level pad that blends into the bumps around it, so it sits in the snow and the skier rides on its deck
 - All scene colours and lights come from one theme (`src/scene/theme.ts`), except the skiers, the rainbow stripes, the finish banner and the white of falling snow. There is one per time of day, and it changes only the looks: the same inputs give the same run and score in both. In `pnpm dev`, `__powderTheme('morning')` in the browser console switches in the middle of a run
@@ -27,12 +27,13 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
   - Chase: white, 2–9 px wide; they show best against the sky and the forest. Classic: 4–6 px, with one side shaded in the colour of the ski tracks, or they would vanish over the bright snow
   - Holds still while paused, keeps falling behind the results; the title screen has none. With reduced motion set in the system, flakes fall at about a third of the speed
   - In `pnpm dev`, `__powderSnow(true)` in the browser console makes it snow now and on every later run, `false` keeps it dry, `null` leaves it to chance again
-- Low-poly pines, slalom gate flags, decorative chairlift
-- Only what is in view is drawn, and only what is near enough to throw a shadow there is drawn into the shadows: snow and trees go in stretches of about 100 m of slope (`snowPieces` in `src/scene/snowMesh.ts`, `src/scene/Obstacles.tsx`), rocks in 250 m. At 1280×800 a frame has at most about 0.6 million triangles, in hard turns in chase (`src/scene/theme.test.tsx` checks a straight run without the skier, which has fewer)
+- Low-poly pines, decorative chairlift
+- Gates: a flag at each end of the line that scores, hung away from the opening. Each is a small tent, 1.45 m wide, in the gate's colour with a white band across, closed at its ends, so it is broad from above, from behind and from the side. Its pole stands in a small heap of snow. Cloth and heap are lit from above on every side, or the one facing the skier would be nearly black at sunset
+- Nothing marks the way to a kicker or its size: as in a snowpark, the kicker itself is what you look for
+- Only what is in view is drawn, and only what is near enough to throw a shadow there is drawn into the shadows: snow and trees go in stretches of about 100 m of slope (`snowPieces` in `src/scene/snowMesh.ts`, `src/scene/Obstacles.tsx`), rocks in 250 m. What has few triangles but many pieces is one mesh for the whole course: all gates, the lift's chairs, its cables with the hangers. A run starts with about 95 draw calls in chase, shadows and skier included. At 1280×800 a frame has at most about 0.6 million triangles, in hard turns in chase (`src/scene/theme.test.tsx` checks a straight run without the skier, which has fewer)
 - Dark faceted boulders in three shapes, equally high and about equally wide, with snow on at most a fifth of their top, so they stand out from the snow they lie in: at least 3:1 in typical contrast, in both cameras
 - Kickers: a coloured deck with a dark rim along both sides and the lip and arrows that point over it, all painted in the slope that is ridden; packed snow at the sides, rainbow stripes under the lip
 - A soft dark mark on the snow under trees and rocks, made of the drawn snow's own triangles
-- Each kicker has a flagged run-in: pairs of pennants that narrow toward the lip and point downhill; colour = size (green small, blue medium, black big)
 - Finish: a checkered strip on the snow where the clock stops, under an upright checkered banner with a red FINISH sign facing uphill. Fog doesn't fade the banner, so the chase camera sees it from well over 100 m
 - Carved ski tracks left behind the skier
 - Skier motion: freeride carry (knees soft, elbows bent, hands forward, poles trailing low); carves with the outside leg long, the inside knee bent, both skis edged on the snow and the shoulders kept down the fall line, inside pole plant at the start of each turn; the head looks into turns and spins ahead of the shoulders; plain flips pull into a tuck and open up to land; each grab is its own pose, folding down to the skis with a bent elbow and the hand on the ski
@@ -51,18 +52,20 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 
 ## Controls (desktop keyboard only)
 
-| Key   | On ground         | In air             |
-| ----- | ----------------- | ------------------ |
-| ← / → | turn              | spin               |
-| ↑     | brake (slow down) | flip (backflip)    |
-| ↓     | tuck (speed up)   | flip (frontflip)   |
-| Space | jump              | —                  |
-| Shift | —                 | Safety grab (hold) |
-| X     | —                 | Mute grab (hold)   |
-| Z     | —                 | Tail grab (hold)   |
-| Enter | start / restart   |                    |
-| C     | switch camera     |                    |
-| Esc   | pause             |                    |
+| Key                      | On ground         | In air             |
+| ------------------------ | ----------------- | ------------------ |
+| ← / →                    | turn              | spin               |
+| ↑ in Classic, ↓ in Chase | brake (slow down) | flip (backflip)    |
+| ↓ in Classic, ↑ in Chase | tuck (speed up)   | flip (frontflip)   |
+| Space                    | jump              | —                  |
+| Shift                    | —                 | Safety grab (hold) |
+| X                        | —                 | Mute grab (hold)   |
+| Z                        | —                 | Tail grab (hold)   |
+| Enter                    | start / restart   |                    |
+| C                        | switch camera     |                    |
+| Esc                      | pause             |                    |
+
+The arrows follow the camera (`ARROWS` in `src/game/input.ts`). In Chase you stand behind the skier, so ↑ is away from you (tuck, frontflip) and ↓ towards you (brake, backflip), on the snow and in the air alike: tucking into a kicker goes into a frontflip in both cameras. ←/→ steer towards that side of the screen. A key's meaning is settled when it goes down and kept until it is let go, so switching cameras never turns a held turn, spin or flip round. Recordings store the meaning (`Input`), not the key. The controls legend on the title screen shows the chosen camera's keys.
 
 In menus, Tab moves between buttons and Space or Enter presses the focused one. Enter starts a run on the title and results screens when no button is focused; picking an option with the mouse doesn't focus it. When the window is shorter than a menu's card, the card scrolls: wheel, touch, arrow keys, Space (when no button is focused), or Tab to a button.
 

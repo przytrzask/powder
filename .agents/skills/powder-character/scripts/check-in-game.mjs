@@ -41,10 +41,10 @@ await page.waitForTimeout(1500)
 const picked = await page.locator('.picker button.active').first().textContent()
 
 await page.keyboard.press('Enter')
-await page.keyboard.down('ArrowDown')
+await page.keyboard.down('ArrowUp') // tuck: in chase ↑ is away from you
 await page.waitForTimeout(1800)
 await shot('chase')
-await page.keyboard.up('ArrowDown')
+await page.keyboard.up('ArrowUp')
 
 await page.keyboard.press('Space') // ollie, then hold a grab
 await page.waitForTimeout(80)

@@ -123,12 +123,6 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
       advance(runtime.clock, delta, () => {
         poseOf(s, runtime.ground, runtime.prev)
         const input = readInput()
-        if (mode === 'chase') {
-          // looking downhill mirrors the screen: keep ← meaning "towards screen left"
-          const { left, right } = input
-          input.left = right
-          input.right = left
-        }
         record(runtime.recording, input)
         lastInput.current = input
         const events = stepSim(sim, input, LOOP.dt)
