@@ -15,6 +15,8 @@ const CELL_Z = LENGTH / ROWS
 // than fog lets anyone see, so its edge never shows against the sky.
 const APRON = [12, 450] as const
 
+const STRIP = 66 // rows, ~100 m of slope: how much snow is drawn or left out at a time
+
 // Half the width of the square of snow that counts as "around" a point: a little over half a mogul.
 const AROUND = 4 // vertices, ~6 m
 
@@ -87,6 +89,31 @@ export function snowGeometry() {
   for (let i = 0; i < pos.count; i++) pos.setY(i, terrainHeight(pos.getX(i), pos.getZ(i)))
   g.computeVertexNormals()
   return addApron(g)
+}
+
+/**
+ * `snowGeometry` in strips across the slope, so that only those in view are drawn, and the apron on its own. They all
+ * use the same corners with the same normals, so there is no seam between them.
+ */
+export function snowPieces() {
+  const { attributes, index } = snowGeometry()
+  const { position } = attributes
+  if (!index || !position) throw new Error('The snow has no triangles')
+  const cut = (from: number, to: number) => {
+    const piece = new THREE.BufferGeometry()
+    for (const [name, attribute] of Object.entries(attributes)) piece.setAttribute(name, attribute)
+    const corners = index.array.slice(from, to)
+    piece.setIndex(new THREE.BufferAttribute(corners, 1))
+    // what three goes by to leave a piece out; it would measure all the corners, not just the ones used here
+    piece.boundingSphere = new THREE.Sphere().setFromPoints(
+      Array.from(new Set(corners), (corner) => new THREE.Vector3().fromBufferAttribute(position, corner)),
+    )
+    return piece
+  }
+  // the grid's triangles come first, row by row
+  const row = COLUMNS * 6
+  const strips = Array.from({ length: Math.ceil(ROWS / STRIP) }, (_, i) => cut(i * STRIP * row, Math.min((i + 1) * STRIP, ROWS) * row))
+  return [...strips, cut(ROWS * row, index.count)]
 }
 
 /**

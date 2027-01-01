@@ -28,6 +28,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
   - Holds still while paused, keeps falling behind the results; the title screen has none. With reduced motion set in the system, flakes fall at about a third of the speed
   - In `pnpm dev`, `__powderSnow(true)` in the browser console makes it snow now and on every later run, `false` keeps it dry, `null` leaves it to chance again
 - Low-poly pines, slalom gate flags, decorative chairlift
+- Only what is in view is drawn, and only what is near enough to throw a shadow there is drawn into the shadows: snow and trees go in stretches of about 100 m of slope (`snowPieces` in `src/scene/snowMesh.ts`, `src/scene/Obstacles.tsx`), rocks in 250 m. At 1280×800 a frame has at most about 0.6 million triangles, in hard turns in chase (`src/scene/theme.test.tsx` checks a straight run without the skier, which has fewer)
 - Dark faceted boulders in three shapes, equally high and about equally wide, with snow on at most a fifth of their top, so they stand out from the snow they lie in: at least 3:1 in typical contrast, in both cameras
 - Kickers: a coloured deck with a dark rim along both sides and the lip and arrows that point over it, all painted in the slope that is ridden; packed snow at the sides, rainbow stripes under the lip
 - A soft dark mark on the snow under trees and rocks, made of the drawn snow's own triangles
