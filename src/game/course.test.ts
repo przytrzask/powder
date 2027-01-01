@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PHYS } from './config'
 import { bucketObstacles, type Gate, generateCourse, type Obstacle, offPiste } from './course'
+import { courseOf } from './maps'
 import { createSim, type Input, stepSim } from './sim'
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1)
@@ -21,8 +22,8 @@ const idle: Input = {
   tail: false,
 }
 
-describe.each(SEEDS)('gates of course %i', (seed) => {
-  const course = generateCourse(seed)
+describe.each([...SEEDS, 'slalom'] as const)('gates of course %s', (which) => {
+  const course = which === 'slalom' ? courseOf(which) : generateCourse(which)
 
   /** What rides straight at the gate, `off` metres from its middle, run into between the approach and the exit. */
   function crashesAt(gate: Gate, off: number) {
@@ -73,16 +74,16 @@ describe('a piste that winds and forks', () => {
   // 20 m wide round x = z / 2; from 100 m on there is a narrower one 30 m to its left
   const lanes = (z: number) =>
     z < 100
-      ? ([{ x: z / 2, half: 10 }] as const)
+      ? ([{ x: z / 2, half: 10, heading: 0 }] as const)
       : ([
-          { x: z / 2, half: 10 },
-          { x: z / 2 - 30, half: 5 },
+          { x: z / 2, half: 10, heading: 0 },
+          { x: z / 2 - 30, half: 5, heading: 0 },
         ] as const)
   const course = { ...generateCourse(), obstacles: [], ramps: [], gates: [], lanes }
 
   it('is measured from its nearest edge', () => {
-    expect(offPiste(course, 32, 40)).toEqual({ out: 2, lane: { x: 20, half: 10 } })
-    expect(offPiste(course, 21, 100)).toEqual({ out: -4, lane: { x: 20, half: 5 } })
+    expect(offPiste(course, 32, 40)).toEqual({ out: 2, lane: { x: 20, half: 10, heading: 0 } })
+    expect(offPiste(course, 21, 100)).toEqual({ out: -4, lane: { x: 20, half: 5, heading: 0 } })
     expect(offPiste(course, 37, 100).out).toBe(3)
   })
 

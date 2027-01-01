@@ -93,6 +93,7 @@ function airReadout({ spin, flip, grabTime, grabTimes, airTime, peakSpin }: Skie
 export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight | null> }) {
   const hudTimer = useRef(0)
   const rig = useRef(createRig(useGame.getState().camera))
+  const drawnCourse = useRef(runtime.sim.course)
   // the last step's input, for the ambience on frames that run no step (displays faster than 120 Hz)
   const lastInput = useRef<Input | null>(null)
 
@@ -151,7 +152,10 @@ export function GameLoop({ sun }: { sun: React.RefObject<THREE.DirectionalLight 
     const pose = drawPose()
 
     if (!(camera instanceof THREE.PerspectiveCamera)) return
-    const focus = updateRig(rig.current, camera, pose, mode, delta, phase === 'menu')
+    // on another course the skier is back at its start: cut there instead of gliding down the slope
+    const cut = phase === 'menu' || sim.course !== drawnCourse.current
+    drawnCourse.current = sim.course
+    const focus = updateRig(rig.current, camera, pose, mode, delta, cut)
     if (scene.fog instanceof THREE.Fog) [scene.fog.near, scene.fog.far] = fogFor(rig.current.blend)
     if (shake > 0.01) {
       camera.position.x += (Math.random() - 0.5) * shake

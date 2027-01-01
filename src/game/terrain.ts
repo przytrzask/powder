@@ -1,4 +1,4 @@
-import { playedCourse, type Ramp } from './course'
+import { type Course, playedCourse, type Ramp } from './course'
 
 // Visual snow surface: gentle rolls plus mogul fields, groomed flat under the kickers. Physics treats
 // the slope as flat, and everything that sits on the snow adds this height so nothing floats or sinks.
@@ -38,13 +38,14 @@ const PAD_MARGIN = 2
 const PAD_BLEND = 7
 
 /**
- * The snow of a course with these kickers. Each one stands on a level pad at the height of the snow under its
+ * The snow of a course with these kickers and this much piled up (`Course.bank`). Each one stands on a level pad at the height of the snow under its
  * centre, so its deck, a straight wedge, rises from the same height the skier is drawn from.
  */
-export function createTerrain(ramps: readonly Ramp[]) {
-  const pads = ramps.map((r) => ({ x: r.x, z: r.z, halfW: r.w / 2 + PAD_MARGIN, halfL: r.l / 2 + PAD_MARGIN, y: naturalHeight(r.x, r.z) }))
+export function createTerrain(ramps: readonly Ramp[], bank?: Course['bank']) {
+  const natural = (x: number, z: number) => naturalHeight(x, z) + (bank ? bank(x, z) : 0)
+  const pads = ramps.map((r) => ({ x: r.x, z: r.z, halfW: r.w / 2 + PAD_MARGIN, halfL: r.l / 2 + PAD_MARGIN, y: natural(r.x, r.z) }))
   return (x: number, z: number) => {
-    let height = naturalHeight(x, z)
+    let height = natural(x, z)
     for (const pad of pads) {
       const outX = Math.max(0, Math.abs(x - pad.x) - pad.halfW)
       const outZ = Math.max(0, Math.abs(z - pad.z) - pad.halfL)
@@ -56,11 +57,11 @@ export function createTerrain(ramps: readonly Ramp[]) {
   }
 }
 
-let played = { course: playedCourse(), height: createTerrain(playedCourse().ramps) }
+let played = { course: playedCourse(), height: createTerrain(playedCourse().ramps, playedCourse().bank) }
 
 /** The snow of the course being played. */
 export function terrainHeight(x: number, z: number) {
   const course = playedCourse()
-  if (course !== played.course) played = { course, height: createTerrain(course.ramps) }
+  if (course !== played.course) played = { course, height: createTerrain(course.ramps, course.bank) }
   return played.height(x, z)
 }

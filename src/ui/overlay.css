@@ -157,7 +157,7 @@
 
 .panel {
   box-sizing: border-box;
-  padding: 32px 40px;
+  padding: 28px 40px;
   min-width: min(402px, 100%);
   text-align: center;
 }
@@ -220,10 +220,11 @@ button.secondary {
   margin-top: 6px;
 }
 
+/* the title card just fits a window 800 px high */
 .controls {
-  margin-top: 24px;
+  margin-top: 16px;
   display: grid;
-  gap: 8px;
+  gap: 5px;
   text-align: left;
   font-size: 12px;
 }
@@ -281,9 +282,9 @@ kbd {
 }
 
 .picker {
-  margin-top: 20px;
+  margin-top: 12px;
   display: grid;
-  gap: 8px;
+  gap: 5px;
 }
 
 .segmented {

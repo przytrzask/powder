@@ -1,15 +1,18 @@
-import { COURSE, LOOP } from './config'
-import { generateCourse } from './course'
+import { LOOP } from './config'
+import { type Course, generateCourse } from './course'
+import { courseOf, type MapId, MAPS } from './maps'
 import { createSim, type Input, type Sim, type SimEvent, stepSim } from './sim'
 
 /**
- * A run as data: the course seed and the input of every fixed sim step, in order. Because the sim is
+ * A run as data: the course and the input of every fixed sim step, in order. Because the sim is
  * deterministic and steps at a fixed `dt`, replaying it gives the same run on any machine or display.
  * A recording is only meaningful for the sim rules and tuning it was made with: change those and it
  * replays as a different (but still deterministic) run.
  */
 export type Recording = {
   version: 1
+  /** the map it was made on; without one, `seed` tells the course */
+  map?: MapId
   seed: number
   dt: number
   /** one packed `Input` per step, see `packInput` */
@@ -50,16 +53,25 @@ export function unpackInput(packed: number): Input {
   }
 }
 
-export const createRecording = (seed = COURSE.seed): Recording => ({ version: 1, seed, dt: LOOP.dt, inputs: [] })
+export const createRecording = ({ map, seed }: Pick<Course, 'map' | 'seed'>): Recording => ({
+  version: 1,
+  ...(map && { map }),
+  seed,
+  dt: LOOP.dt,
+  inputs: [],
+})
+
+/** The course a recording was made on. */
+export const recordedCourse = ({ map, seed }: Pick<Recording, 'map' | 'seed'>) => (map ? courseOf(map) : generateCourse(seed))
 
 /** Appends one step's input (exactly what `stepSim` received) to the recording. */
 export function record(recording: Recording, input: Input) {
   recording.inputs.push(packInput(input))
 }
 
-/** Replays a recording headless, step by step, from a fresh sim on the course its seed generates. */
+/** Replays a recording headless, step by step, from a fresh sim on its course. */
 export function replay(recording: Recording): { sim: Sim; events: SimEvent[] } {
-  const sim = createSim(generateCourse(recording.seed))
+  const sim = createSim(recordedCourse(recording))
   const events: SimEvent[] = []
   for (const packed of recording.inputs) {
     events.push(...stepSim(sim, unpackInput(packed), recording.dt))
@@ -74,6 +86,7 @@ export function isRecording(value: unknown): value is Recording {
   const r: Partial<Record<keyof Recording, unknown>> = value
   return (
     r.version === 1 &&
+    (r.map === undefined || MAPS.some(({ id }) => id === r.map)) &&
     typeof r.seed === 'number' &&
     typeof r.dt === 'number' &&
     Array.isArray(r.inputs) &&
