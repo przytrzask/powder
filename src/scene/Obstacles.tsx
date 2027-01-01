@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
 import { type Obstacle, useCourse } from '../game/course'
 import { terrainHeight } from '../game/terrain'
-import { pineGeometry, pineOf } from './pine'
+import { hideNearUndersides, pineGeometry, pineOf } from './pine'
 import { ROCK_SHAPES, rockGeometry, rockScale, rockShape } from './rock'
 import { SnowMarks } from './SnowMarks'
 import { stretches } from './stretches'
@@ -29,7 +29,8 @@ type InstancesProps = {
   items: Obstacle[]
   geometry: THREE.BufferGeometry
   stance: (o: Obstacle) => Stance
-  roughness: number
+  /** the material. No corners are shared, so the geometry's own normals are flat; `flatShading` would ignore those of morph targets */
+  children: ReactNode
 }
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -37,7 +38,7 @@ const treeStance = (o: Obstacle): Stance => ({ ...pineOf(o), scale: new THREE.Ve
 const rockStance = (o: Obstacle): Stance => ({ turn: new THREE.Quaternion().setFromAxisAngle(UP, o.rot), scale: rockScale(o) })
 
 /** The trees, or the rocks of one shape, on one stretch of the slope. */
-function Instances({ items, geometry, stance, roughness }: InstancesProps) {
+function Instances({ items, geometry, stance, children }: InstancesProps) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current!
@@ -57,8 +58,7 @@ function Instances({ items, geometry, stance, roughness }: InstancesProps) {
   return (
     // as a prop, not in `args`: those rebuild the mesh when they change, and it would lose every tree's place
     <instancedMesh ref={ref} args={[undefined, undefined, items.length]} geometry={geometry} castShadow receiveShadow>
-      {/* no corners are shared, so the geometry's own normals are flat; `flatShading` would ignore those of morph targets */}
-      <meshStandardMaterial vertexColors roughness={roughness} />
+      {children}
     </instancedMesh>
   )
 }
@@ -76,7 +76,9 @@ function Trees() {
     [geometry],
   )
   return groups.map((items) => (
-    <Instances key={`${items[0]?.x}:${items[0]?.z}`} items={items} geometry={geometry} stance={treeStance} roughness={0.9} />
+    <Instances key={`${items[0]?.x}:${items[0]?.z}`} items={items} geometry={geometry} stance={treeStance}>
+      <meshStandardMaterial vertexColors roughness={0.9} onBeforeCompile={hideNearUndersides} />
+    </Instances>
   ))
 }
 
@@ -92,7 +94,11 @@ function Rocks({ shape, isRock }: { shape: number; isRock: (o: Obstacle) => bool
     },
     [geometry],
   )
-  return groups.map((items) => <Instances key={items[0]?.z} items={items} geometry={geometry} stance={rockStance} roughness={1} />)
+  return groups.map((items) => (
+    <Instances key={items[0]?.z} items={items} geometry={geometry} stance={rockStance}>
+      <meshStandardMaterial vertexColors roughness={1} />
+    </Instances>
+  ))
 }
 
 export function Obstacles() {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { COURSE } from '../game/config'
 import { generateCourse, type Obstacle } from '../game/course'
 import { terrainHeight } from '../game/terrain'
-import { PINE_SHAPES, pineGeometry, pineOf } from './pine'
+import { hideNearUndersides, PINE_SHAPES, pineGeometry, pineOf } from './pine'
 import { drawnSnowHeight } from './snowMesh'
 
 const TREE_BRANCHES = 1.5 // how far a tree at scale 1 may reach: gates are kept clear of that much (src/game/course.ts)
@@ -83,6 +83,28 @@ describe('pines', () => {
     for (const { corners } of SHAPES)
       for (const [i, { snow, wood }] of corners.entries()) if (snow || wood) expect(change.getY(i), `corner ${i}`).toBe(0)
   })
+})
+
+it('leaves out undersides, and nothing else, next to the camera', () => {
+  const shader = { vertexShader: THREE.ShaderLib.standard.vertexShader }
+  hideNearUndersides(shader)
+  // after the shape is put together, before it goes to the screen
+  const at = shader.vertexShader.indexOf('objectNormal.y < -0.05')
+  expect(at).toBeGreaterThan(shader.vertexShader.indexOf('#include <morphtarget_vertex>'))
+  expect(at).toBeGreaterThan(shader.vertexShader.indexOf('#include <morphnormal_vertex>'))
+  expect(at).toBeLessThan(shader.vertexShader.indexOf('#include <project_vertex>'))
+  // the faces it means, in every shape: those painted in the dark of an underside
+  for (const { mesh, corners } of SHAPES) {
+    const color = mesh.geometry.getAttribute('color')
+    for (let i = 0; i + 2 < corners.length; i += 3) {
+      const [a, b, c] = corners.slice(i, i + 3)
+      if (!a || !b || !c) continue
+      const face = new THREE.Triangle(a.at, b.at, c.at)
+      if (face.getArea() < 1e-6 || a.wood) continue
+      const dark = color.getY(i) < 0.12
+      expect(face.getNormal(new THREE.Vector3()).y < -0.05, `face ${i / 3}`).toBe(dark)
+    }
+  }
 })
 
 describe.each(SHAPES)('pine shape $shape', ({ mesh, corners }) => {

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 import { mulberry32, type Obstacle } from '../game/course'
 import { Facets, type Point } from './facets'
+import { swap } from './snowMaterial'
 import type { Theme } from './theme'
 
 // The pines as drawn, in four shapes. At scale 1 each is as high as what you crash into (TREE_HEIGHT in
@@ -27,6 +28,9 @@ const SHAPES: readonly Shape[] = [
   { seed: 128, tiers: 5, boughs: 7, skirt: 0.95, reach: 1.46, slim: 0.8, ragged: 0.3, snow: 0.36 },
 ]
 export const PINE_SHAPES = SHAPES.length
+
+/** How close (m) the camera is to a trunk when it may be inside the tree, or see into it past its near plane. */
+const NEAR = 4
 
 const UP: Point = [0, 1, 0]
 const DOWN: Point = [0, -1, 0]
@@ -149,6 +153,19 @@ export function pineGeometry(colors: Colors) {
     )
   }
   return geometry
+}
+
+/**
+ * `onBeforeCompile` of the pines' material: leaves out the undersides of a tree next to the camera. The chase camera can
+ * pass right through one, and would see them from inside, black across the picture. All other faces look outwards.
+ */
+export function hideNearUndersides(shader: Pick<THREE.WebGLProgramParametersWithUniforms, 'vertexShader'>) {
+  shader.vertexShader = swap(
+    shader.vertexShader,
+    '#include <project_vertex>',
+    `if (objectNormal.y < -0.05 && distance(cameraPosition.xz, instanceMatrix[3].xz) < ${NEAR.toFixed(1)}) transformed = vec3(0.0);
+#include <project_vertex>`,
+  )
 }
 
 /** What tells this tree from the others: as good as random, but the same on every visit, and without touching the course's own dice. */
