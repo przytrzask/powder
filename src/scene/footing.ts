@@ -42,9 +42,9 @@ export function surfaceOf(ramp: Ramp | null): Surface {
   }
 }
 
-/** How a surface runs under a ski: up per metre ahead (at the boot) and towards the body's +x, and how much it curves up. */
-export type Lie = { slope: number; side: number; flex: number }
-export const LEVEL: Lie = { slope: 0, side: 0, flex: 0 }
+/** How a surface runs under a ski: up per metre ahead and towards the body's +x, and how much it curves up (as `flexAt` counts it). */
+export type Lie = { slope: number; side: number; curve: number }
+export const LEVEL: Lie = { slope: 0, side: 0, curve: 0 }
 
 // a parabola fitted through these points along the ski: wide enough that the edges of the snow's triangles don't show
 const POINTS = [-0.8, -0.55, -0.3, 0, 0.3, 0.55, 0.8]
@@ -52,7 +52,6 @@ const SUM2 = POINTS.reduce((sum, t) => sum + t ** 2, 0)
 const SUM4 = POINTS.reduce((sum, t) => sum + t ** 4, 0)
 const MEAN2 = SUM2 / POINTS.length
 const ACROSS = 0.35 // m to each side
-const FLEX = [-0.1, 0.18] as const // how far a ski gives: down over a crest, up in a hollow
 
 /** The lie of a ski centred at a point, heading `yaw`. */
 export function lieOf(surface: Surface, x: number, z: number, yaw: number, scale: number): Lie {
@@ -67,9 +66,21 @@ export function lieOf(surface: Surface, x: number, z: number, yaw: number, scale
     curve += height * t * t
     side += surface(px + aheadZ * ACROSS, pz - aheadX * ACROSS) - surface(px - aheadZ * ACROSS, pz + aheadX * ACROSS)
   }
-  const flex = THREE.MathUtils.clamp((curve - sum * MEAN2) / (SUM4 - SUM2 * MEAN2), ...FLEX)
-  return { slope: slope / SUM2 + 2 * flex * BOOT, side: side / POINTS.length / (2 * ACROSS), flex }
+  return { slope: slope / SUM2, side: side / POINTS.length / (2 * ACROSS), curve: (curve - sum * MEAN2) / (SUM4 - SUM2 * MEAN2) }
 }
+
+// Skis are stiff: they bend along with a small share of the surface's curve and bridge the rest, standing on its high points.
+const GIVE = 0.25
+const BOW = 0.0147 // how far a hard carve or a landing bends them on top of that: 2.5 cm at the tips, as drawn
+/** Most they bend, down over a crest and up in a hollow: 3 and 6 cm at the tips, as drawn. */
+const FLEX = [-0.0176, 0.0353] as const
+
+/** How far both skis bend on what they lie on, pressed by `load` (0 … 1, a hard carve or a landing). */
+export const bendOf = (left: Lie, right: Lie, load: number) =>
+  THREE.MathUtils.clamp(((left.curve + right.curve) / 2) * GIVE + load * BOW, ...FLEX)
+
+/** The slope at the boot of a bent ski that lies along a surface. */
+export const bootSlope = (lie: Lie, flex: number) => lie.slope + 2 * flex * BOOT
 
 export type Place = { x: number; y: number; z: number; yaw: number; scale: number }
 

@@ -262,9 +262,9 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
         for (const i of [0, 1]) {
           const { least, most, boot } = soleGaps(part('Ski', i), deck)
           expect(least).toBeGreaterThan(0)
-          // a flexed ski still spans the bend at the foot of the kicker, on its tip and tail
-          expect(least).toBeLessThan(allOnDeck ? 0.05 : 0.1)
-          expect(boot).toBeLessThan(allOnDeck ? 0.05 : 0.2)
+          // a stiff ski spans the bend at the foot of the kicker, on its tip and tail
+          expect(least).toBeLessThan(allOnDeck ? 0.05 : 0.11)
+          expect(boot).toBeLessThan(allOnDeck ? 0.05 : 0.32)
           if (allOnDeck) expect(most).toBeLessThan(0.05)
         }
       }
@@ -291,12 +291,41 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
       for (const ski of skis) {
         const { least, most } = soleGaps(ski)
         expect(least).toBeGreaterThan(0)
-        expect(least).toBeLessThan(0.1)
+        expect(least).toBeLessThan(0.11)
         expect(most).toBeLessThan(0.45) // ends standing free over a crest; level skis stood up to 1 m clear
       }
       expect(Math.abs(pitch(part('Ski', 0)) - pitch(part('Ski', 1)))).toBeLessThan(0.13)
       expectBootsOnLegsAndSkis()
     })
+  })
+
+  /** How far the tips are bent up, in metres as drawn. */
+  const tipBend = () => {
+    const from = part('LooseSki').geometry.getAttribute('position') // the straight one
+    const to = part('Ski').geometry.getAttribute('position')
+    let tip = 0
+    for (let i = 0; i < from.count; i++) if (from.getZ(i) > from.getZ(tip)) tip = i
+    return (to.getY(tip) - from.getY(tip)) * part('Ski').getWorldScale(new THREE.Vector3()).y
+  }
+
+  it.each([
+    ['moguls', 0, 345, 420],
+    ['the foot of a big kicker', 10.6, 455, 478],
+  ])('keeps the skis stiff at full speed over %s: they bend little, and smoothly', (_, x, from, to) => {
+    const ramp = course.ramps.find((r) => Math.abs(r.x - x) < r.w / 2 && r.z > from && r.z < to)
+    let last: number | null = null
+    let most = 0
+    ride(x, from, to, false, () => {
+      const { z } = runtime.pose
+      runtime.pose.y = ramp ? Math.max(0, ((z - ramp.z) / ramp.l + 0.5) * ramp.h) : 0
+      const now = tipBend()
+      expect(now).toBeLessThan(0.064)
+      expect(now).toBeGreaterThan(-0.032)
+      if (last !== null) expect(Math.abs(now - last)).toBeLessThan(0.02)
+      last = now
+      most = Math.max(most, now)
+    })
+    expect(most).toBeGreaterThan(0.02)
   })
 
   it('soaks up bumps with the knees, so the body is thrown about less than the feet', () => {
@@ -415,6 +444,33 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
       runtime.pose.yaw = runtime.pose.heading + (switchStance ? Math.PI : 0)
     })
   }
+
+  it('bows the skis a little in a hard carve and a landing, and has them straight in the air', () => {
+    const [ramp] = course.ramps
+    if (!ramp) throw new Error('no kicker')
+    const level = { x: ramp.x + ramp.w / 2 + 1, z: ramp.z, heading: 0, yaw: 0 }
+    place(level)
+    drawn.play(2)
+    expect(Math.abs(tipBend())).toBeLessThan(0.01)
+    carve(1, false)
+    expect(tipBend()).toBeGreaterThan(0.015)
+
+    runtime.pose.y = 3
+    place(level)
+    runtime.sim.skier.airborne = true
+    drawn.play(0.4)
+    expect(Math.abs(tipBend())).toBeLessThan(0.001)
+    // also just before landing in a hollow
+    aboutToLand(0.01, rising)
+    drawn.play(0.1)
+    expect(Math.abs(tipBend())).toBeLessThan(0.001)
+
+    Object.assign(runtime.sim.skier, { airborne: false })
+    place({ ...level, y: 0 })
+    runtime.landing = 1
+    drawn.play(0.1)
+    expect(tipBend()).toBeGreaterThan(0.008)
+  })
 
   it.each([
     ['one way', 1, false],

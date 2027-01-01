@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 
 import type { Ramp } from '../game/course'
-import { ankleRest, kickerAt, LEVEL, type Lie, lieOf, type Place, type Surface, surfaceOf } from './footing'
-import { ANKLE_Y, LEG_X, type Pair, type Pose, type Side, SKI_IN_FOOT, type Vec } from './skierRig'
+import { ankleRest, bendOf, bootSlope, kickerAt, LEVEL, type Lie, lieOf, type Place, type Surface, surfaceOf } from './footing'
+import { ANKLE_Y, LEG_X, type Pose, type Side, SKI_IN_FOOT, type Vec } from './skierRig'
 
 // Fits a pose made for level snow to the snow under the skier: the skis lie along it and the knees soak up the bumps.
 // The feet follow the surface exactly, the body follows the feet softly.
@@ -18,6 +18,7 @@ const LEAN_ACROSS = 0.15 // sideways it stays nearly upright, with the uphill kn
 // touchdown asks for more: then a ski end dips in until the pose is level again.
 const MOST_LIFT = { snow: 0.35, air: 0.15 }
 const LEAST_LEG = 0.28 // hips to ankle, folded
+const FLEX_RATE = 14 // 1/s: a ski bends and straightens smoothly, however quickly the bumps pass
 const LEVEL_TIME = [0.03, 0.35] as const // s before touchdown in which the skis turn to the slope they land on
 
 /** Follows its target exactly, but after a cut glides there from where it was. */
@@ -78,11 +79,12 @@ export type Underfoot = Place & {
   held: number
   /** seconds until a jump ends, and where */
   landing: { in: number; x: number; z: number } | null
+  /** 0 … 1 how hard the snow presses on the skis: a hard carve, a landing */
+  load: number
 }
 
 const euler = new THREE.Euler()
 const turned = new THREE.Quaternion()
-const pitchOf = (lie: Lie) => -Math.atan(lie.slope)
 
 /** What each ski lies along now, and how much of that to follow: on the snow all, in the air only close to landing. */
 function lies(surface: Surface, at: Underfoot): { left: Lie; right: Lie; share: number } {
@@ -100,7 +102,7 @@ function lies(surface: Surface, at: Underfoot): { left: Lie; right: Lie; share: 
   return { left: under(-LEG_X), right: under(LEG_X), share }
 }
 
-const createSki = () => ({ pitch: createGlide(0), flex: createGlide(0), ankle: createGlide(ANKLE_Y) })
+const createSki = () => ({ pitch: createGlide(0), ankle: createGlide(ANKLE_Y) })
 
 /** Remembers how the skier stood on the last frame. */
 export function createStance() {
@@ -108,10 +110,11 @@ export function createStance() {
   const rollGlide = createGlide(0)
   const knees = createKnees()
   const body = { pitch: 0, roll: 0, lift: 0 }
+  let flex = 0
   let was: { airborne: boolean; ramp: Ramp | null } | null = null
 
-  /** The fitted pose, and how far each ski flexes. */
-  const step = (pose: Pose, at: Underfoot, dt: number): { pose: Pose; flex: Pair<number> } => {
+  /** The fitted pose, and how far the skis flex: both alike, and straight in the air. */
+  const step = (pose: Pose, at: Underfoot, dt: number): { pose: Pose; flex: number } => {
     const ramp = at.airborne ? null : kickerAt(at.x, at.z)
     const surface = surfaceOf(ramp)
     // taking off, landing or coming onto a kicker from the side changes the surface at once
@@ -120,14 +123,15 @@ export function createStance() {
     const rate = at.airborne ? 5 : 22
 
     const { left, right, share } = lies(surface, at)
-    const mean = (pitchOf(left) + pitchOf(right)) / 2
+    flex = damp(flex, at.airborne ? 0 : bendOf(left, right, at.load), FLEX_RATE, dt)
+    const pitches = [-Math.atan(bootSlope(left, flex)), -Math.atan(bootSlope(right, flex))] as const
+    const mean = (pitches[0] + pitches[1]) / 2
     const roll = rollGlide(Math.atan((left.side + right.side) / 2) * share, cut, rate, dt)
 
-    const fitFoot = (i: Side, lie: Lie) => {
-      const own = clamp((pitchOf(lie) - mean) * OWN_PITCH, -MAX_OWN, MAX_OWN)
+    const fitFoot = (i: Side) => {
+      const own = clamp((pitches[i] - mean) * OWN_PITCH, -MAX_OWN, MAX_OWN)
       const [tilt, yaw, edge] = pose.feetTurn[i]
       const turn: Vec = [tilt + skis[i].pitch((mean + own) * share, cut, rate, dt), yaw, edge + roll]
-      const flex = skis[i].flex(lie.flex * share, cut, rate, dt)
       const [x, y, z] = pose.feet[i]
       let ankle = y
       if (at.upright > 0) {
@@ -136,9 +140,9 @@ export function createStance() {
       }
       // never glides from below: that would be in the snow
       ankle = skis[i].ankle(ankle, cut, 14, dt, 0)
-      return { foot: [x, ankle, z] as Vec, turn, flex, lift: ankle - y }
+      return { foot: [x, ankle, z] as Vec, turn, lift: ankle - y }
     }
-    const feet = [fitFoot(0, left), fitFoot(1, right)] as const
+    const feet = [fitFoot(0), fitFoot(1)] as const
 
     body.lift = damp(body.lift, (feet[0].lift + feet[1].lift) / 2, 25, dt)
     const give = knees(at.y / at.scale + body.lift, !at.airborne, dt)
@@ -152,7 +156,7 @@ export function createStance() {
     const hips = Math.max(hipY * Math.cos(pitch) + body.lift + give, feet[0].foot[1] + LEAST_LEG, feet[1].foot[1] + LEAST_LEG)
     const [chest, chestYaw, chestRoll] = lean(pose.torsoTurn, 1)
     return {
-      flex: [feet[0].flex, feet[1].flex],
+      flex,
       pose: {
         ...pose,
         feet: [feet[0].foot, feet[1].foot],
