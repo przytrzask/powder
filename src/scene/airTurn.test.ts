@@ -152,15 +152,18 @@ it.each([
   ['left', 'up'],
   ['down', 'right'],
 ] as const)('leaves a trick plain if the %s key was only brushed along with the %s key', (brushed, key) => {
-  for (const to of [0.05, 0.1]) {
-    const { strays } = jump(
-      [
-        { key: brushed, to },
-        { key, to: 0.6 },
-      ],
-      1.6,
-    )
-    expect(Math.max(...strays.slice(Math.round((to + 0.2) * 60)))).toBeLessThan(0.01)
+  for (const from of [0, 0.05, 0.1, 0.15, 0.2]) {
+    for (const held of [0.05, 0.1]) {
+      const { strays, turns } = jump(
+        [
+          { key: brushed, from, to: from + held },
+          { key, to: 0.6 },
+        ],
+        1.6,
+      )
+      expect(Math.max(...strays.slice(Math.round((from + held + 0.3) * 60)))).toBeLessThan(0.01)
+      expect(Math.max(...turns) / 60).toBeLessThan(22)
+    }
   }
 })
 

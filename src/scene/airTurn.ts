@@ -121,7 +121,8 @@ export function createAirTurn() {
   let dip = 0
   let base = 0 // where the body faced as it began: the axis is level across that, or leans from there
   let asSim = false // it can't come round in time: drawn as the sim has it
-  let wanted = false // it is to be a cork
+  let chosen = false // it is to be a cork
+  let twist = 0 // the furthest it has spun: too little for a shifty, and taken back, leaves a plain flip
 
   const posed = (out: THREE.Quaternion, home: number, cork: number, flipped = flip.at, spun = spin.at) => {
     if (asSim) return simPose(out, home + spun, flipped)
@@ -146,7 +147,9 @@ export function createAirTurn() {
 
   /** The axis is chosen early in each flip and then stays: a spin added later only twists the body about itself. */
   const lean = ({ home }: Air, into: number, dt: number) => {
-    if (into < DECIDE) wanted = spin.held || spin.letGo !== 0
+    const spins = spin.held || spin.letGo !== 0
+    if (into < DECIDE) chosen = spins
+    const wanted = chosen && (spins || twist >= PHYS.shiftyMin)
     if (wanted && (drawn.cork === 0 || into < FREE)) drawn.sense = spin.way || drawn.sense
     const apart = posed(from, home, 0).angleTo(posed(to, home, 1))
     drawn.cork = clamp(drawn.cork + ((wanted ? TIP_RATE : -TIP_RATE) * dt) / Math.max(apart, 1e-3), 0, 1)
@@ -180,6 +183,7 @@ export function createAirTurn() {
       dip = nth
       begin(air)
     }
+    twist = Math.max(twist, Math.abs(air.spin))
     lean(air, into, dt)
     posed(drawn.pose, air.home, drawn.cork)
     meetSim(air, dt)
@@ -197,8 +201,8 @@ export function createAirTurn() {
     spin.reset()
     flip.reset()
     toSim.identity()
-    drawn.spin = drawn.flip = drawn.cork = drawn.fold = 0
-    mixed = turning = wanted = asSim = false
+    drawn.spin = drawn.flip = drawn.cork = drawn.fold = twist = 0
+    mixed = turning = chosen = asSim = false
   }
   return { step, land }
 }
