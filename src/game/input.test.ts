@@ -64,7 +64,11 @@ describe('arrows', () => {
     }
   })
 
-  it.each(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])('%s held through camera changes keeps its meaning until let go', (code) => {
+  const everyArrow = (['classic', 'chase'] as const).flatMap((camera) =>
+    ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((code) => [camera, code] as const),
+  )
+  it.each(everyArrow)('pressed in %s, %s keeps its meaning through camera changes until let go', (camera, code) => {
+    useGame.setState({ camera })
     key('keydown', code)
     const before = doing()
     useGame.getState().cycleCamera()
@@ -87,6 +91,13 @@ describe('arrows', () => {
     expect(doing()).toEqual(['up'])
     key('keyup', 'ArrowDown')
     expect(doing()).toEqual([])
+  })
+
+  it('take the new meaning on a fresh press, even if the last keyup never came', () => {
+    key('keydown', 'ArrowUp')
+    useGame.setState({ camera: 'chase' })
+    key('keydown', 'ArrowUp')
+    expect(doing()).toEqual(['down'])
   })
 
   it('keep their meaning when the camera changes on the pause screen', () => {

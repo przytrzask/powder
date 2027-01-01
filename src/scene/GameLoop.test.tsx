@@ -189,20 +189,23 @@ describe('the arrows in each camera', () => {
     expect(s.flip).toBeLessThan(-1)
   })
 
-  it.each(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])(
-    '%s held through a camera change mid-air keeps turning the same way',
-    (code) => {
-      const s = inAir()
-      const turned = () => s.flip + s.spin
-      key('keydown', code)
-      runFrames(6)
-      const before = turned()
-      useGame.getState().cycleCamera()
-      runFrames(6)
-      expect(Math.sign(turned())).toBe(Math.sign(before))
-      expect(Math.abs(turned())).toBeCloseTo(2 * Math.abs(before), 5)
-    },
-  )
+  it.each([
+    ['classic', 'ArrowUp'],
+    ['classic', 'ArrowRight'],
+    ['chase', 'ArrowDown'],
+    ['chase', 'ArrowLeft'],
+  ] as const)('pressed in %s, %s held through a camera change mid-air keeps turning the same way', (camera, code) => {
+    useGame.setState({ camera })
+    const s = inAir()
+    const turned = () => s.flip + s.spin
+    key('keydown', code)
+    runFrames(6)
+    const before = turned()
+    useGame.getState().cycleCamera()
+    runFrames(6)
+    expect(Math.sign(turned())).toBe(Math.sign(before))
+    expect(Math.abs(turned())).toBeCloseTo(2 * Math.abs(before), 5)
+  })
 
   it('records what the skier does, so a run in chase replays the same', () => {
     useGame.setState({ camera: 'chase' })

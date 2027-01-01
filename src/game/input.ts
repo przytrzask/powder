@@ -36,8 +36,8 @@ function onKeyDown(e: KeyboardEvent) {
     if (e.repeat) return
     jumpQueued = true
   }
-  // a held key repeats: only the first keydown counts
-  if (!held.has(e.code)) held.set(e.code, action)
+  // a held key repeats, which doesn't change its meaning; a fresh press does, also after a keyup that never came
+  if (!e.repeat || !held.has(e.code)) held.set(e.code, action)
 }
 
 /** Runs on every screen, so a key let go while paused isn't still held after resuming. */
@@ -54,9 +54,11 @@ export function attachInput() {
   }
 }
 
-/** Snapshot of what the held keys do to the skier, whichever camera they were pressed in; the jump tap is consumed once read (`jumpHeld` stays live so a ramp
- * pop can be loaded while Space is held and fired the instant it's released). GameLoop reads it once
- * per fixed sim step, so a tap reaches the first step after the keydown. */
+/**
+ * Snapshot of what the held keys do to the skier, whichever camera they were pressed in. The jump tap is consumed once
+ * read (`jumpHeld` stays live so a ramp pop can be loaded while Space is held and fired the instant it's released).
+ * GameLoop reads it once per fixed sim step, so a tap reaches the first step after the keydown.
+ */
 export function readInput(): Input {
   const actions = new Set(held.values())
   const input = {
