@@ -66,3 +66,20 @@ export function tube(
     [0, 1, 0],
   )
 }
+
+/**
+ * Lights things much like the level snow around them, from whichever side they are seen: under a low sun the
+ * side facing the skier is often the one in the shade, where its colours turn nearly black and white turns grey.
+ */
+export function catchLight(geometry: THREE.BufferGeometry) {
+  const normals = geometry.getAttribute('normal')
+  const normal = new THREE.Vector3()
+  for (let i = 0; i < normals.count; i++) {
+    normal.fromBufferAttribute(normals, i)
+    if (normal.y < 0) normal.negate() // the inside of a cloth, lit like its outside
+    normal.y += 1
+    normal.normalize()
+    normals.setXYZ(i, normal.x, normal.y, normal.z)
+  }
+  return geometry
+}

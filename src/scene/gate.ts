@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 import type { Gate } from '../game/course'
-import { Facets, type Place, type Point, tube } from './facets'
+import { catchLight, Facets, type Place, type Point, tube } from './facets'
 import { drawnSnowHeight } from './snowMesh'
 import type { Theme } from './theme'
 
@@ -12,8 +12,6 @@ const HEAP = { bottom: -0.3, top: 0.26, width: 0.42, topWidth: 0.1 }
 
 /** Gates: two panels hung over a bar like a tent. `length` along the bar, `drop` and `spread` of each panel. */
 const TENT = { pole: 2.05, ridge: 2, length: 1.45, drop: 0.82, spread: 0.62, band: [0.36, 0.62] } as const
-
-const LIFT = 1 // how far faces lean up towards the light (see `catchLight`)
 
 /** A sheet of cloth, seen from both sides. */
 function cloth(facets: Facets, points: readonly Point[], color: THREE.Color, [x, y, z]: Point) {
@@ -58,23 +56,6 @@ function gateFlag(facets: Facets, place: Place, side: number, color: string, col
 
 /** A gate's two flags, their poles on the ends of the line that scores. */
 export const gateSpots = ({ x, z, halfWidth }: Gate) => [-1, 1].map((side) => ({ x: x + side * halfWidth, z, side }))
-
-/**
- * Lights cloth and heaps much like the level snow around them, from whichever side they are seen: under a low sun the
- * side facing the skier is often the one in the shade, where its colours turn nearly black and white turns grey.
- */
-function catchLight(geometry: THREE.BufferGeometry) {
-  const normals = geometry.getAttribute('normal')
-  const normal = new THREE.Vector3()
-  for (let i = 0; i < normals.count; i++) {
-    normal.fromBufferAttribute(normals, i)
-    if (normal.y < 0) normal.negate() // the inside of a cloth, lit like its outside
-    normal.y += LIFT
-    normal.normalize()
-    normals.setXYZ(i, normal.x, normal.y, normal.z)
-  }
-  return geometry
-}
 
 /** From the snow at the foot of a pole to the world. */
 function standAt({ x, z }: { x: number; z: number }): Place {

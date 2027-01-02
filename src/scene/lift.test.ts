@@ -51,7 +51,7 @@ describe('the lift', () => {
   it('has chairs with a seat to sit on, a back behind it and a bar in front', () => {
     const geometry = chairGeometry(COLORS)
     const cloth = corners(geometry, COLORS.chair)
-    const frame = corners(geometry, COLORS.pole)
+    const frame = corners(geometry).filter((p) => !cloth.some((c) => c.equals(p)))
     const seatTop = -1.99
     expect(boxOf(cloth).max.y).toBeGreaterThan(seatTop + 0.5) // the back
     for (const { y, z } of cloth) if (y > seatTop + 0.01) expect(z).toBeLessThan(-0.15)
@@ -83,8 +83,9 @@ describe('the lift', () => {
     expect(triangles(all)).toBeLessThan(15_000)
   })
 
-  it.each(Object.entries(THEMES))('keeps its chairs far duller than the gates in %s', (_name, { lift, gates }) => {
+  it.each(Object.entries(THEMES))('keeps its chairs pale and far duller than the gates in %s', (_name, { lift, gates }) => {
     const saturation = (hex: string) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).s
+    expect(new THREE.Color(lift.chair).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).l).toBeGreaterThan(0.55)
     for (const gate of Object.values(gates)) expect(saturation(lift.chair)).toBeLessThan(saturation(gate) / 2)
   })
 })

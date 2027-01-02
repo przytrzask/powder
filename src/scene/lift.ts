@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 import type { Course, Obstacle } from '../game/course'
 import { terrainHeight } from '../game/terrain'
-import { Facets, type Place, type Point, tube } from './facets'
+import { catchLight, Facets, type Place, type Point, tube } from './facets'
 import type { Theme } from './theme'
 
 type Colors = Theme['lift']
@@ -32,10 +32,13 @@ const backRest = (z: number): Point[] => [
   [-0.75, -1.42, z - 0.14],
 ]
 
-/** One chair, counted from the cable it hangs on, its riders looking down the slope (+z). */
+/**
+ * One chair, counted from the cable it hangs on, its riders looking down the slope (+z). Pale and lit from every side: a
+ * dark shape against the sky draws the eye before gates and kickers do.
+ */
 export function chairGeometry(colors: Colors) {
   const facets = new Facets()
-  const [frame, cloth] = [new THREE.Color(colors.pole), new THREE.Color(colors.chair)]
+  const [frame, cloth] = [new THREE.Color(colors.chair).multiplyScalar(0.6), new THREE.Color(colors.chair)]
   box(facets, [0, -0.72, -0.3], [0.07, 1.5, 0.07], frame, 'y') // hangs from the cable, behind the back
   box(facets, [0, -2.05, 0.08], [1.5, 0.12, 0.56], cloth)
   facets.add(backRest(-0.18), cloth, [0, 0, 1])
@@ -43,7 +46,7 @@ export function chairGeometry(colors: Colors) {
   // the bar across the riders' laps and the arms that hold it
   box(facets, [0, -1.62, 0.42], [1.5, 0.06, 0.06], frame, 'x')
   for (const side of [-0.72, 0.72]) box(facets, [side, -1.6, 0.06], [0.05, 0.05, 0.72], frame, 'z')
-  return facets.geometry()
+  return catchLight(facets.geometry())
 }
 
 const asIs: Place = (x, y, z) => [x, y, z]

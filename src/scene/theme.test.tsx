@@ -67,7 +67,7 @@ const DISTINCT: Theme = {
   gates: { red: '#000009', second: '#000010' },
   flagWhite: '#000035',
   pole: '#000011',
-  lift: { pole: '#000015', arm: '#000016', pad: '#000017', cable: '#000018', chair: '#000019' },
+  lift: { pole: '#000015', arm: '#000016', pad: '#000017', cable: '#000018', chair: '#ff8000' },
   track: '#000020',
   spray: '#000021',
   horizon: '#000022',
@@ -90,14 +90,14 @@ const DISTINCT: Theme = {
 }
 /** What the meshes of `DISTINCT` are drawn with: everything but the air and lights, 22 to 25, the sky, 30 to 34, and what has shades; 13 and 14 are free. */
 const MESH_COLORS = Array.from({ length: 35 }, (_, i) => i + 1)
-  .filter((n) => (n < 2 || n > 5) && n !== 7 && n !== 13 && n !== 14 && (n < 22 || n > 25) && (n < 30 || n > 34))
+  .filter((n) => (n < 2 || n > 5) && n !== 7 && n !== 13 && n !== 14 && n !== 19 && (n < 22 || n > 25) && (n < 30 || n > 34))
   .map((n) => `#${String(n).padStart(6, '0')}`)
 
 /** A colour as in the theme, where a shade of a colour that has shades counts as that colour. */
 function hex(c: THREE.Color) {
   const most = Math.max(c.r, c.g, c.b)
   const full = most > 0 && `#${new THREE.Color(...c.toArray().map((n) => Math.round((n / most) * 1000) / 1000)).getHexString()}`
-  return [DISTINCT.rock, ...DISTINCT.trees].find((shaded) => shaded === full) ?? `#${c.getHexString()}`
+  return [DISTINCT.rock, ...DISTINCT.trees, DISTINCT.lift.chair].find((shaded) => shaded === full) ?? `#${c.getHexString()}`
 }
 
 /** The colours a mesh is drawn with: baked into its geometry, or its material's. The checkered finish has a texture instead. */
@@ -221,7 +221,7 @@ describe('the theme', () => {
     expect(look().colors).toContain(THEMES.morning.trunk)
     swap(DISTINCT)
     expect(look()).toEqual({
-      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock, ...DISTINCT.trees].toSorted(),
+      colors: [...MESH_COLORS, ...FIXED, DISTINCT.rock, ...DISTINCT.trees, DISTINCT.lift.chair].toSorted(),
       lights: ['#000024', '#000025', 5, '#000023', 1, 6, 7, 2, 3, 4],
       air: ['#000022', '#000022'],
       // the dome, then clouds and mountains
