@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { CAMERA, COURSE, PHYS } from '../game/config'
+import { CAMERA, COURSE, TOP_SPEED } from '../game/config'
 import { createPose } from '../game/loop'
 import { createRig, updateRig } from './cameraRig'
 import { bannerGeometry, checkerTexture, FINISH, finishStripGeometry } from './finish'
@@ -10,7 +10,7 @@ import { drawnSnowHeight, snowGeometry } from './snowMesh'
 const VIEW_HEIGHT = 800
 
 /** The chase camera of a skier who came straight down `x` and is now `distance` m before the line. */
-function chaseCamera(x: number, distance: number, speed: number = PHYS.maxSpeed) {
+function chaseCamera(x: number, distance: number, speed: number = TOP_SPEED) {
   const rig = createRig('chase')
   const camera = new THREE.PerspectiveCamera(CAMERA.chase.fov, 1.6, 1, 260)
   const pose = { ...createPose(), x, z: COURSE.length - distance - 60, ground: 0 }
@@ -48,7 +48,7 @@ describe('finish banner', () => {
   })
 
   it('hangs above the chase camera of a skier crossing on the snow', () => {
-    for (const speed of [6, 12, PHYS.maxSpeed])
+    for (const speed of [6, 12, TOP_SPEED])
       for (let x = -COURSE.corridor - 3; x <= COURSE.corridor + 3; x++)
         expect(chaseCamera(x, -CAMERA.chase.back, speed).position.y).toBeLessThan(FINISH.bannerBottom)
   })

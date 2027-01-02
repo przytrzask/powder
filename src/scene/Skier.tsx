@@ -5,6 +5,7 @@ import * as THREE from 'three'
 
 import { LOOP, PHYS } from '../game/config'
 import { runtime } from '../game/runtime'
+import { turnRateAt } from '../game/sim'
 import { CHARACTERS, type CharacterId, useGame } from '../game/store'
 import { terrainHeight } from '../game/terrain'
 import type { GrabKind } from '../game/tricks'
@@ -420,7 +421,7 @@ export function Skier() {
       const { torsoTurn, headTurn } = target
       const twist = clamp(-wrap(yaw.current - (facing > 0 ? 0 : Math.PI)) * 0.45, -0.55, 0.55)
       // the head leads: it looks into the turn before the shoulders and skis have come round
-      const look = clamp(turnRate / PHYS.turnRate, -1, 1) * 0.6 * facing // riding switch: over the inside shoulder
+      const look = clamp(turnRate / turnRateAt(s.speed, s.tuck), -1, 1) * 0.6 * facing // riding switch: over the inside shoulder
       target = {
         ...target,
         torsoTurn: [torsoTurn[0], torsoTurn[1] + twist, torsoTurn[2]],

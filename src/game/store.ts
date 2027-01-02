@@ -102,8 +102,8 @@ type State = {
 
 let toastId = 0
 // per course, as their scores don't compare. Raise the version when the scoring rules change:
-// v2 stopped endless hopping, whose scores would otherwise stand as unbeatable records.
-const bestKey = () => `powder.best.v2.${playedCourse().scoreKey}`
+// v2 stopped endless hopping, v3 made speed something you earn (drag, turning, and with it the time bonus).
+const bestKey = () => `powder.best.v3.${playedCourse().scoreKey}`
 
 /** The game's phase machine (menu → playing ↔ paused → finished). Only `sendPhase` changes the phase. */
 export const phaseActor = createActor(phaseMachine).start()

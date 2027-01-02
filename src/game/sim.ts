@@ -59,6 +59,8 @@ export type Skier = {
   vy: number
   heading: number
   speed: number
+  /** how fast the heading is turning (rad/s, positive to the right): turns ease in and out */
+  turning: number
   airborne: boolean
   airTime: number
   spin: number
@@ -132,6 +134,7 @@ export function createSim(course: Course): Sim {
       vy: 0,
       heading: 0,
       speed: 4,
+      turning: 0,
       airborne: false,
       airTime: 0,
       spin: 0,
@@ -173,6 +176,7 @@ function crash(sim: Sim, reason: string, events: SimEvent[], tumbleDir = Math.si
   s.recoverT = 0
   s.tumbleDir = tumbleDir
   s.speed *= PHYS.crashSpeedFactor
+  s.turning = 0
   s.airborne = false
   s.onRamp = null
   s.y = 0
@@ -251,12 +255,32 @@ function settle(angle: number, target: number, dt: number) {
   return Math.abs(target - angle) <= step ? target : angle + Math.sign(target - angle) * step
 }
 
+/** How fast a full turn is (rad/s): slower at speed, and slower still in a tuck. */
+export function turnRateAt(speed: number, tuck: boolean) {
+  const fast = clamp((speed - PHYS.turnSlowSpeed) / (PHYS.turnFastSpeed - PHYS.turnSlowSpeed), 0, 1)
+  return (PHYS.turnRate + (PHYS.turnRateFast - PHYS.turnRate) * fast) * (tuck ? PHYS.tuckTurn : 1)
+}
+
+/** Steers on the snow, easing into the turn the keys ask for. */
+function turn(s: Skier, input: Input, dt: number) {
+  const full = turnRateAt(s.speed, s.tuck)
+  const wanted = (Number(input.right) - Number(input.left)) * full
+  const step = (full / PHYS.turnEase) * dt
+  s.turning = clamp(wanted, s.turning - step, s.turning + step)
+  s.heading += s.turning * dt
+  if (Math.abs(s.heading) > PHYS.maxHeading) {
+    s.heading = clamp(s.heading, -PHYS.maxHeading, PHYS.maxHeading)
+    s.turning = 0
+  }
+}
+
 function rampUnder(sim: Sim, s: Skier) {
   return sim.course.ramps.find((r) => Math.abs(s.x - r.x) < r.w / 2 && s.z > r.z - r.l / 2 - 0.5 && s.z < r.z + r.l / 2 + 0.5)
 }
 
 function launch(s: Skier, vy: number, takeoff: Takeoff) {
   s.airborne = true
+  s.turning = 0
   s.takeoff = takeoff
   s.onRamp = null
   s.vy = vy
@@ -326,17 +350,18 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
       s.recoverT = PHYS.recoverDuration
     }
   } else if (!s.airborne) {
-    if (input.left) s.heading -= PHYS.turnRate * dt
-    if (input.right) s.heading += PHYS.turnRate * dt
-    s.heading = clamp(s.heading, -PHYS.maxHeading, PHYS.maxHeading)
     s.tuck = input.down
+    turn(s, input, dt)
 
     const turning = input.left || input.right
     const fall = Math.cos(s.heading)
     let a = PHYS.gravityAlongSlope * fall - PHYS.friction
     a -= (input.down ? PHYS.tuckDrag : PHYS.drag) * s.speed * s.speed
     a -= PHYS.sideScrub * Math.abs(Math.sin(s.heading)) * (turning ? 1 : 0.35)
-    if (input.down) a += PHYS.tuckBoost * fall
+    if (input.down) {
+      const bend = Math.min(1, Math.abs(s.turning) / turnRateAt(s.speed, true))
+      a += PHYS.tuckBoost * fall * (1 + (PHYS.tuckTurnBoost - 1) * bend)
+    }
     if (input.up) a -= PHYS.brake
     if (sim.crossed) a = -SCORE.finishBrake
     s.speed = clamp(s.speed + a * dt, 0, PHYS.maxSpeed)
@@ -375,7 +400,7 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
       s.grabTime += dt
       s.grabTimes[s.grabbing] += dt
     }
-    s.speed = Math.max(0, s.speed - PHYS.drag * s.speed * s.speed * dt)
+    s.speed = Math.max(0, s.speed - PHYS.airDrag * s.speed * s.speed * dt)
   }
 
   s.x += Math.sin(s.heading) * s.speed * dt

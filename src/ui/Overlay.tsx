@@ -149,7 +149,7 @@ function Toasts() {
   )
 }
 
-const UP_DOWN = { up: 'brake · backflip in air', down: 'tuck · frontflip in air' }
+const UP_DOWN = { up: 'brake · backflip in air', down: 'tuck: faster, but wide turns · frontflip in air' }
 
 /** ↑ and ↓ depend on the camera; every camera has the same rows, so the card keeps its height. */
 const controlsFor = (camera: CameraMode): [string, string][] => [

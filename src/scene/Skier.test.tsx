@@ -25,7 +25,7 @@ vi.mock('@react-three/drei', () => ({
 const THREE = await import('three')
 extend({ Group: THREE.Group, Mesh: THREE.Mesh }) // <Canvas> does this in the game
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-const { PHYS } = await import('../game/config')
+const { PHYS, TOP_SPEED } = await import('../game/config')
 const { createPose, poseOf } = await import('../game/loop')
 const { drawPose, runtime, trackGround } = await import('../game/runtime')
 const { course } = runtime.sim
@@ -287,12 +287,12 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
 
   /** Rides straight down at full speed, `each` after every frame. */
   function ride(x: number, from: number, to: number, switchStance: boolean, each: () => void) {
-    runtime.sim.skier.speed = PHYS.maxSpeed
+    runtime.sim.skier.speed = TOP_SPEED
     place({ x, z: from, heading: 0, yaw: switchStance ? Math.PI : 0 })
     drawn.play(0.5)
     while (runtime.pose.z < to) {
       drawn.play(1 / 60, (dt) => {
-        place({ z: runtime.pose.z + PHYS.maxSpeed * dt })
+        place({ z: runtime.pose.z + TOP_SPEED * dt })
       })
       each()
     }
@@ -425,7 +425,7 @@ describe.each(CHARACTERS)('$label skier', ({ id }) => {
   it('flies over moguls in one arc, off the snow until it lands with the skis on it', () => {
     const sim = createSim(course)
     runtime.sim = sim
-    Object.assign(sim.skier, { x: 0, z: 352, speed: PHYS.maxSpeed })
+    Object.assign(sim.skier, { x: 0, z: 352, speed: 22 })
     trackGround([])
     poseOf(sim.skier, runtime.ground, runtime.prev)
     runtime.clock.alpha = 1

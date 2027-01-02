@@ -84,14 +84,17 @@ describe('saved settings and best score', () => {
   })
 })
 
-it('does not compare with a best score from before hopping was limited', async () => {
-  const { useGame } = await freshStore({ getItem: (key) => (key === 'powder.best.1400' ? '999999' : null), setItem: () => {} })
+it.each([
+  ['hopping was limited', 'powder.best.1400'],
+  ['speed had to be earned', 'powder.best.v2.1400'],
+])('does not compare with a best score from before %s', async (_, old) => {
+  const { useGame } = await freshStore({ getItem: (key) => (key === old ? '999999' : null), setItem: () => {} })
   useGame.getState().finish(result)
   expect(useGame.getState().results).toMatchObject({ best: 1500, newBest: true })
 })
 
 it('keeps the best score of every course, and the one saved before there were others', async () => {
-  const saved = new Map([['powder.best.v2.1400', '2000']])
+  const saved = new Map([['powder.best.v3.1400', '2000']])
   const setItem = (key: string, value: string) => {
     saved.set(key, value)
   }
@@ -104,8 +107,8 @@ it('keeps the best score of every course, and the one saved before there were ot
   setPlayedCourse(generateCourse())
   useGame.getState().finish(result)
   expect(useGame.getState().results).toMatchObject({ best: 2000, newBest: false })
-  expect(saved.get('powder.best.v2.1400')).toBe('2000')
-  expect(saved.get('powder.best.v2.slalom')).toBe('1500')
+  expect(saved.get('powder.best.v3.1400')).toBe('2000')
+  expect(saved.get('powder.best.v3.slalom')).toBe('1500')
 })
 
 describe('phase mirror', () => {

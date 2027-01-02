@@ -1,6 +1,6 @@
 import { LOOP, PHYS } from './config'
 import type { Course, Ramp } from './course'
-import { assistTarget, createSim, type Input, type Sim, type SimEvent, stepSim, timeBonus } from './sim'
+import { assistTarget, createSim, type Input, type Sim, type SimEvent, stepSim, timeBonus, turnRateAt } from './sim'
 
 // Scripted players for the scoring tests: they press keys like a person would, through `stepSim` alone.
 
@@ -113,11 +113,11 @@ export function playHopper(course: Course, { tricks, charge, standFor, onKicker 
   })
 }
 
-const steer = ({ skier: s }: Sim, heading: number): Input => ({
-  ...idle,
-  left: s.heading > heading + 0.03,
-  right: s.heading < heading - 0.03,
-})
+/** Steers like someone who knows the skis: lets go in time for the turn to ease out at the heading. */
+export const steer = ({ skier: s }: Sim, heading: number, tuck = false): Input => {
+  const after = s.heading + (s.turning * Math.abs(s.turning) * PHYS.turnEase) / (2 * turnRateAt(s.speed, tuck))
+  return { ...idle, down: tuck, left: after > heading + 0.03, right: after < heading - 0.03 }
+}
 
 /** The heading that leads up the middle of the kicker, or down the middle of the course. */
 const aim = ({ skier: s }: Sim, ramp: Ramp | undefined) => {
@@ -129,10 +129,10 @@ const aim = ({ skier: s }: Sim, ramp: Ramp | undefined) => {
 type Aim = (sim: Sim) => number
 
 /** Whether riding `detour` off the aim for a moment, then back on it, hits nothing soon. */
-const clear = (sim: Sim, aimed: Aim, detour: number) => {
+const clear = (sim: Sim, aimed: Aim, detour: number, tuck: boolean) => {
   const trial = copy(sim)
   for (let i = 0; i < 150 && !trial.skier.airborne; i++) {
-    if (crashes(stepSim(trial, steer(trial, aimed(trial) + (i < 90 ? detour : 0)), LOOP.dt))) return false
+    if (crashes(stepSim(trial, steer(trial, aimed(trial) + (i < 90 ? detour : 0), tuck), LOOP.dt))) return false
   }
   return true
 }
@@ -140,18 +140,18 @@ const clear = (sim: Sim, aimed: Aim, detour: number) => {
 const DETOURS = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1, -1]
 
 /** Rides towards the aim, around what stands in the way. */
-function rider() {
+function rider(tuck: boolean) {
   let detour = 0
   let steps = 0
   return (sim: Sim, aimed: Aim) => {
-    if (steps++ % 10 === 0) detour = DETOURS.find((d) => clear(sim, aimed, d)) ?? 0
-    return steer(sim, aimed(sim) + detour)
+    if (steps++ % 10 === 0) detour = DETOURS.find((d) => clear(sim, aimed, d, tuck)) ?? 0
+    return steer(sim, aimed(sim) + detour, tuck)
   }
 }
 
 /** Rides the course kicker to kicker around the obstacles, one trick off each, never hopping. */
-export function playKickers(course: Course, tricks: Trick[]) {
-  const ride = rider()
+export function playKickers(course: Course, tricks: Trick[], tuck = false) {
+  const ride = rider(tuck)
   return play(course, tricks, 200, (sim) => {
     const ramp = course.ramps.find((r) => r.z + r.l / 2 > sim.skier.z)
     return ride(sim, (at) => aim(at, ramp))
@@ -166,7 +166,7 @@ export function playPiste(
   course: Course,
   { branch = 0, look = 0.35, tuck = false, tricks }: { branch?: number; look?: number; tuck?: boolean; tricks?: Trick[] },
 ) {
-  const ride = rider()
+  const ride = rider(tuck)
   const along: Aim = ({ skier: s }) => {
     const ahead = Math.max(4, s.speed * look)
     const across = course.lanes(s.z + ahead)
@@ -175,6 +175,6 @@ export function playPiste(
   return play(course, tricks ?? [], 200, (sim) => {
     const { x, z } = sim.skier
     const ramp = tricks && course.ramps.find((r) => r.z + r.l / 2 > z && r.z - z < 35 && Math.abs(r.x - x) < 15)
-    return { ...ride(sim, ramp ? (at) => aim(at, ramp) : along), down: tuck }
+    return ride(sim, ramp ? (at) => aim(at, ramp) : along)
   })
 }

@@ -85,8 +85,8 @@ describe('recorded runs', () => {
 
   // change these only together with the rules or the tuning of the sim: then every saved best score is off too
   it.each([
-    ['bot-full-run', 111.617, 12_658],
-    ['bot-slalom', 74.658, 3592],
+    ['bot-full-run', 71.025, 6890],
+    ['bot-slalom', 79.633, 2512],
   ])('%s still ends as it did when it was recorded', (name, time, style) => {
     const data = saved[`./replays/${name}.json`]
     if (!isRecording(data)) throw new Error('not a recording')

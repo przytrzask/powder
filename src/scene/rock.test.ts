@@ -91,7 +91,7 @@ describe('rocks', () => {
   it('can be hopped with a tap of Space, but not skied through', () => {
     const rock = rocks.find((o) => Math.abs(o.x - 17.8) < 0.1 && Math.abs(o.z - 234) < 0.5)
     if (!rock) throw new Error('the rock at x 17.8, 234 m has moved')
-    expect(rideAt(rock, 14)).toBe('clear')
+    expect(rideAt(rock, 12)).toBe('clear')
     for (const o of reachable) expect(rideAt(o, null)).toBe('crash')
   })
 })

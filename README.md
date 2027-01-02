@@ -26,6 +26,8 @@ pnpm format    # fix formatting
 
 In the Chase camera ↑ and ↓ swap, on the snow and in the air: ↑ is away from you, ↓ towards you. A key held while you switch cameras keeps doing what it did until you let go.
 
+A tuck is the fastest way down a straight, but turns are wide at speed and wider in a tuck: stand up to turn tighter.
+
 Let go of the arrows mid-air and the rotation finishes itself. Backflip + spin = Cork, frontflip + spin = Misty.
 Press Space on a kicker to pop — the closer to the lip, the higher. Kickers come in three sizes.
 A quick ←/→ twist (~90°) that you let swing back is a Shifty.
