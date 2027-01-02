@@ -46,7 +46,7 @@ export function chairGeometry(colors: Colors) {
   // the bar across the riders' laps and the arms that hold it
   box(facets, [0, -1.62, 0.42], [1.5, 0.06, 0.06], frame, 'x')
   for (const side of [-0.72, 0.72]) box(facets, [side, -1.6, 0.06], [0.05, 0.05, 0.72], frame, 'z')
-  return catchLight(facets.geometry())
+  return catchLight(facets.geometry(), 3)
 }
 
 const asIs: Place = (x, y, z) => [x, y, z]

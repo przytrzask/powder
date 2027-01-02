@@ -62,9 +62,7 @@ describe('the lift', () => {
 
   it('lights its chairs from above on every side, the back of their leaning rest too', () => {
     const normals = chairGeometry(COLORS).getAttribute('normal')
-    for (let i = 0; i < normals.count; i++) expect(normals.getY(i)).toBeGreaterThan(0.4)
-    const behind = Array.from({ length: normals.count }, (_, i) => normals.getZ(i)).filter((z) => z < -0.5)
-    expect(behind.length).toBeGreaterThanOrEqual(6)
+    for (let i = 0; i < normals.count; i++) expect(normals.getY(i)).toBeGreaterThan(0.9)
   })
 
   it('has poles as high as what you hit, and pads as thick, standing in the drawn snow', () => {

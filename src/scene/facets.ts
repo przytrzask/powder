@@ -70,14 +70,15 @@ export function tube(
 /**
  * Lights things much like the level snow around them, from whichever side they are seen: under a low sun the
  * side facing the skier is often the one in the shade, where its colours turn nearly black and white turns grey.
+ * `lean`: how far faces lean up towards the light; the more, the less their sides differ.
  */
-export function catchLight(geometry: THREE.BufferGeometry) {
+export function catchLight(geometry: THREE.BufferGeometry, lean = 1) {
   const normals = geometry.getAttribute('normal')
   const normal = new THREE.Vector3()
   for (let i = 0; i < normals.count; i++) {
     normal.fromBufferAttribute(normals, i)
     if (normal.y < -0.5) normal.negate() // the inside of a cloth and the bottom of a seat, lit like their other side
-    normal.y += 1
+    normal.y += lean
     normal.normalize()
     normals.setXYZ(i, normal.x, normal.y, normal.z)
   }
