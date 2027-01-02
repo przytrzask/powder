@@ -51,32 +51,41 @@ function addApron(grid: THREE.BufferGeometry) {
   ]
   const pos = grid.getAttribute('position')
   const normal = grid.getAttribute('normal')
-  const positions = [...pos.array]
-  const normals = [...normal.array]
-  const reliefs = [...relief(Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i)))]
+  const n = outline.length
+  const corners = pos.count + n * (1 + APRON.length)
+  // filled in place: this runs on every change of the course, and lists of half a million numbers would hold it up
+  const positions = new THREE.BufferAttribute(new Float32Array(corners * 3), 3)
+  const normals = new THREE.BufferAttribute(new Float32Array(corners * 3), 3)
+  const reliefs = new THREE.BufferAttribute(new Float32Array(corners), 1)
+  positions.set(pos.array)
+  normals.set(normal.array)
+  reliefs.set(relief(Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i))))
+  let next = pos.count
   for (const { vertex } of outline) {
-    positions.push(pos.getX(vertex), pos.getY(vertex), pos.getZ(vertex))
-    normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex))
-    reliefs.push(reliefs[vertex] ?? 0)
+    positions.setXYZ(next, pos.getX(vertex), pos.getY(vertex), pos.getZ(vertex))
+    normals.setXYZ(next, normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex))
+    reliefs.setX(next++, reliefs.getX(vertex))
   }
   for (const distance of APRON)
     for (const { vertex, x, z } of outline) {
-      positions.push(pos.getX(vertex) + x * distance, 0, pos.getZ(vertex) + z * distance)
-      normals.push(0, 1, 0)
-      reliefs.push(0)
+      positions.setXYZ(next, pos.getX(vertex) + x * distance, 0, pos.getZ(vertex) + z * distance)
+      normals.setXYZ(next++, 0, 1, 0) // its relief is 0
     }
-  const n = outline.length
-  const index = [...(grid.getIndex()?.array ?? [])]
+  const gridIndex = grid.getIndex()?.array ?? []
+  const index = new Uint32Array(gridIndex.length + APRON.length * n * 6)
+  index.set(gridIndex)
+  let at = gridIndex.length
   for (let ring = pos.count; ring < pos.count + APRON.length * n; ring += n)
     for (let i = 0; i < n; i++) {
       const [a, b] = [ring + i, ring + ((i + 1) % n)]
-      index.push(a, a + n, b, a + n, b + n, b)
+      index.set([a, a + n, b, a + n, b + n, b], at)
+      at += 6
     }
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
-  g.setAttribute('relief', new THREE.Float32BufferAttribute(reliefs, 1))
-  g.setIndex(index)
+  g.setAttribute('position', positions)
+  g.setAttribute('normal', normals)
+  g.setAttribute('relief', reliefs)
+  g.setIndex(new THREE.BufferAttribute(index, 1))
   return g
 }
 
@@ -142,11 +151,15 @@ export function drawnSnowHeight(x: number, z: number, height = terrainHeight) {
 export function snowPatches(spots: readonly { x: number; z: number; r: number }[], height = terrainHeight) {
   const position: number[] = []
   const uv: number[] = []
+  const heights = new Map<number, number>() // most corners are shared by six triangles
   for (const { x, z, r } of spots) {
     const corner = (column: number, row: number) => {
       const cx = column * CELL_X - WIDTH / 2
       const cz = row * CELL_Z + START
-      position.push(cx, height(cx, cz), cz)
+      const key = row * (COLUMNS + 1) + column
+      const cy = heights.get(key) ?? height(cx, cz)
+      heights.set(key, cy)
+      position.push(cx, cy, cz)
       uv.push(0.5 + (cx - x) / r / 2, 0.5 + (cz - z) / r / 2)
     }
     const lastRow = Math.floor((z + r - START) / CELL_Z)

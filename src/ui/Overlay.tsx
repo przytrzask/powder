@@ -2,7 +2,8 @@ import { useEffect } from 'react'
 
 import { SCORE } from '../game/config'
 import { ARROWS } from '../game/input'
-import { startRun } from '../game/runtime'
+import { type MapId, MAPS } from '../game/maps'
+import { chooseMap, startRun } from '../game/runtime'
 import { CAMERA_MODES, type CameraMode, CHARACTERS, type Option, sendPhase, TIMES_OF_DAY, useGame } from '../game/store'
 import { attachMenuKeys } from './menuKeys'
 import { Screen } from './Screen'
@@ -88,6 +89,13 @@ function Picker<T extends string>({
       </div>
     </div>
   )
+}
+
+const mapName = (map: MapId) => MAPS.find(({ id }) => id === map)?.label
+
+function MapPicker() {
+  const map = useGame((s) => s.map)
+  return <Picker label="Map" options={MAPS} value={map} onChange={chooseMap} />
 }
 
 function CameraPicker() {
@@ -178,9 +186,10 @@ function Menu() {
   return (
     <Screen>
       <h1>POWDER</h1>
-      <p className="tag">One mountain. One run. Land it clean.</p>
+      <p className="tag">Pick a mountain. One run. Land it clean.</p>
       <button onClick={startRun}>New game</button>
       <div className="hint">or press Enter</div>
+      <MapPicker />
       <CharacterPicker />
       <CameraPicker />
       <TimeOfDayPicker />
@@ -225,9 +234,10 @@ function ResultsScreen() {
         <span className="total">Total</span>
         <b className="total">{r.total}</b>
       </div>
-      <p className="tag">{r.newBest ? 'New personal best!' : `Best: ${r.best}`}</p>
+      <p className="tag">{r.newBest ? `New personal best on ${mapName(r.map)}!` : `Best on ${mapName(r.map)}: ${r.best}`}</p>
       <button onClick={startRun}>New game</button>
       <div className="hint">or press Enter</div>
+      <MapPicker />
     </Screen>
   )
 }

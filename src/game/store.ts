@@ -2,6 +2,7 @@ import { createActor } from 'xstate'
 import { create } from 'zustand'
 
 import { playedCourse } from './course'
+import { type MapId, MAPS } from './maps'
 import { type Phase, type PhaseEvent, phaseMachine } from './phases'
 import { rollSnow } from './weather'
 
@@ -10,7 +11,7 @@ export type { Phase } from './phases'
 export type Hud = { time: number; distance: number; speed: number; style: number }
 export type ComboHud = { tricks: string[]; base: number; multiplier: number } | null
 export type Toast = { id: number; text: string; sub?: string; tone: 'trick' | 'bank' | 'crash' | 'gate' }
-export type Results = { time: number; style: number; bonus: number; total: number; best: number; newBest: boolean }
+export type Results = { time: number; style: number; bonus: number; total: number; map: MapId; best: number; newBest: boolean }
 
 export type Option<T extends string> = { id: T; label: string }
 /** At least one option, so there is always a first one to fall back to. */
@@ -30,6 +31,8 @@ export const TIMES_OF_DAY: Options<TimeOfDay> = [
   { id: 'morning', label: 'Morning' },
 ]
 const TIME_OF_DAY_KEY = 'powder.timeOfDay'
+
+const MAP_KEY = 'powder.map'
 
 /** Skier models: `id` is the file in public/models (built by the art/skier*.py scripts). */
 export type CharacterId = 'skier' | 'skier-blue' | 'skier-glasses'
@@ -87,11 +90,14 @@ type State = {
   cycleCamera: () => void
   timeOfDay: TimeOfDay
   setTimeOfDay: (timeOfDay: TimeOfDay) => void
+  map: MapId
+  /** only remembers it: `chooseMap` in `runtime.ts` changes the course too */
+  setMap: (map: MapId) => void
   character: CharacterId
   setCharacter: (character: CharacterId) => void
   newGame: () => void
   pushToast: (t: Omit<Toast, 'id'>) => void
-  finish: (r: Omit<Results, 'best' | 'newBest'>) => void
+  finish: (r: Omit<Results, 'map' | 'best' | 'newBest'>) => void
 }
 
 let toastId = 0
@@ -133,6 +139,11 @@ export const useGame = create<State>((set, get) => ({
     writeStorage(TIME_OF_DAY_KEY, timeOfDay)
     set({ timeOfDay })
   },
+  map: loadSetting(MAP_KEY, MAPS),
+  setMap: (map) => {
+    writeStorage(MAP_KEY, map)
+    set({ map })
+  },
   character: loadSetting(CHARACTER_KEY, CHARACTERS),
   setCharacter: (character) => {
     writeStorage(CHARACTER_KEY, character)
@@ -160,7 +171,7 @@ export const useGame = create<State>((set, get) => ({
     const prev = loadBest(key)
     const newBest = r.total > prev
     if (newBest) writeStorage(key, String(r.total))
-    set({ results: { ...r, best: Math.max(prev, r.total), newBest } })
+    set({ results: { ...r, map: get().map, best: Math.max(prev, r.total), newBest } })
     sendPhase({ type: 'FINISH' })
   },
 }))

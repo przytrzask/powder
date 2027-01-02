@@ -3,6 +3,7 @@ import { type Course, generateCourse, playedCourse, setPlayedCourse } from './co
 import { type Flight, flightGround, planFlight } from './flight'
 import { resetInput } from './input'
 import { createClock, createPose, type FixedClock, lerpPose, type Pose, poseOf } from './loop'
+import { courseOf, type MapId } from './maps'
 import { createRecording, type Recording } from './replay'
 import { createSim, type Sim, type SimEvent } from './sim'
 import { canSendPhase, sendPhase, useGame } from './store'
@@ -26,13 +27,16 @@ type Runtime = {
   landing: number
 }
 
+// the map played last time; the first one is there already
+if (useGame.getState().map !== 'fall-line') setPlayedCourse(courseOf(useGame.getState().map))
+
 /** Mutable per-frame state lives outside React; components read it in useFrame. */
 export const runtime: Runtime = {
   sim: createSim(playedCourse()),
   clock: createClock(),
   prev: createPose(),
   pose: createPose(),
-  recording: createRecording(playedCourse().seed),
+  recording: createRecording(playedCourse()),
   flight: null,
   ground: terrainHeight(0, 0),
   // one-shot animation cues set by GameLoop on sim events, consumed by Skier.tsx
@@ -69,7 +73,7 @@ function resetRun() {
   trackGround([])
   poseOf(runtime.sim.skier, runtime.ground, runtime.prev)
   poseOf(runtime.sim.skier, runtime.ground, runtime.pose)
-  runtime.recording = createRecording(course.seed)
+  runtime.recording = createRecording(course)
   runtime.takeoff = runtime.landing = 0
 }
 
@@ -81,9 +85,32 @@ export function switchCourse(course: Course) {
   resetRun()
 }
 
+let chosen: { map: MapId; timer: ReturnType<typeof setTimeout> } | null = null
+
+function playChosen() {
+  if (!chosen) return
+  clearTimeout(chosen.timer)
+  const { map } = chosen
+  chosen = null
+  if (playedCourse().scoreKey !== courseOf(map).scoreKey) switchCourse(courseOf(map))
+}
+
+/**
+ * Picks a map, for this and later visits. Like `switchCourse`, not during a run. The new slope comes a moment later, as
+ * building it stops everything for a few frames (a second on a slow device): this way the choice shows first.
+ */
+export function chooseMap(map: MapId) {
+  const { phase, setMap } = useGame.getState()
+  if (phase === 'playing' || phase === 'paused') return
+  setMap(map)
+  if (chosen) clearTimeout(chosen.timer)
+  chosen = { map, timer: setTimeout(playChosen, 50) }
+}
+
 /** New run from the menu, the pause screen or the results; does nothing mid-run. */
 export function startRun() {
   if (!canSendPhase({ type: 'START' })) return
+  playChosen()
   initAudio()
   resetInput()
   resetRun()

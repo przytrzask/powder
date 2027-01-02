@@ -51,7 +51,7 @@ function lands(sim: Sim, trick: Trick) {
 
 /** The first trick of the list, from `turn` on, that this jump has the air for. */
 function pick(sim: Sim, tricks: Trick[], turn: number): Trick {
-  const start = turn % tricks.length
+  const start = turn % Math.max(1, tricks.length)
   return [...tricks.slice(start), ...tricks.slice(0, start)].find((t) => lands(sim, t)) ?? { halfSpins: 0, flips: 0 }
 }
 
@@ -59,6 +59,8 @@ function pick(sim: Sim, tricks: Trick[], turn: number): Trick {
 function play(course: Course, tricks: Trick[], maxTime: number, ride: (sim: Sim) => Input) {
   const sim = createSim(course)
   const events: SimEvent[] = []
+  const inputs: Input[] = []
+  let slowest = Infinity
   let trick: Trick = { halfSpins: 0, flips: 0 }
   let jumps = 0
   for (let step = 0; step < maxTime / LOOP.dt && !sim.finished; step++) {
@@ -66,8 +68,10 @@ function play(course: Course, tricks: Trick[], maxTime: number, ride: (sim: Sim)
     const now = stepSim(sim, keys, LOOP.dt)
     if (now.some((e) => e.type === 'jump')) trick = pick(sim, tricks, jumps++)
     events.push(...now)
+    inputs.push(keys)
+    if (sim.time > 4 && !sim.crossed) slowest = Math.min(slowest, sim.skier.speed)
   }
-  return { sim, events, total: sim.style + timeBonus(sim.time, course.par) }
+  return { sim, events, inputs, slowest, total: sim.style + timeBonus(sim.time, course.par) }
 }
 
 export type Hopper = {
@@ -122,23 +126,55 @@ const aim = ({ skier: s }: Sim, ramp: Ramp | undefined) => {
   return Math.atan2(ramp.x - s.x, ahead * 0.8) * Math.min(1, ahead / 6)
 }
 
+type Aim = (sim: Sim) => number
+
 /** Whether riding `detour` off the aim for a moment, then back on it, hits nothing soon. */
-const clear = (sim: Sim, ramp: Ramp | undefined, detour: number) => {
+const clear = (sim: Sim, aimed: Aim, detour: number) => {
   const trial = copy(sim)
   for (let i = 0; i < 150 && !trial.skier.airborne; i++) {
-    if (crashes(stepSim(trial, steer(trial, aim(trial, ramp) + (i < 90 ? detour : 0)), LOOP.dt))) return false
+    if (crashes(stepSim(trial, steer(trial, aimed(trial) + (i < 90 ? detour : 0)), LOOP.dt))) return false
   }
   return true
 }
 
-/** Rides the course kicker to kicker around the obstacles, one trick off each, never hopping. */
-export function playKickers(course: Course, tricks: Trick[]) {
-  const detours = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1, -1]
+const DETOURS = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1, -1]
+
+/** Rides towards the aim, around what stands in the way. */
+function rider() {
   let detour = 0
   let steps = 0
+  return (sim: Sim, aimed: Aim) => {
+    if (steps++ % 10 === 0) detour = DETOURS.find((d) => clear(sim, aimed, d)) ?? 0
+    return steer(sim, aimed(sim) + detour)
+  }
+}
+
+/** Rides the course kicker to kicker around the obstacles, one trick off each, never hopping. */
+export function playKickers(course: Course, tricks: Trick[]) {
+  const ride = rider()
   return play(course, tricks, 200, (sim) => {
     const ramp = course.ramps.find((r) => r.z + r.l / 2 > sim.skier.z)
-    if (steps++ % 10 === 0) detour = detours.find((d) => clear(sim, ramp, d)) ?? 0
-    return steer(sim, aim(sim, ramp) + detour)
+    return ride(sim, (at) => aim(at, ramp))
+  })
+}
+
+/**
+ * Follows the middle of the piste, aiming as far ahead as it gets in `look` s, and never brakes. Where the piste forks
+ * it takes `branch`. With tricks it also rides the kickers near its way, one trick off each.
+ */
+export function playPiste(
+  course: Course,
+  { branch = 0, look = 0.35, tuck = false, tricks }: { branch?: number; look?: number; tuck?: boolean; tricks?: Trick[] },
+) {
+  const ride = rider()
+  const along: Aim = ({ skier: s }) => {
+    const ahead = Math.max(4, s.speed * look)
+    const across = course.lanes(s.z + ahead)
+    return Math.atan2((across[branch] ?? across[0]).x - s.x, ahead)
+  }
+  return play(course, tricks ?? [], 200, (sim) => {
+    const { x, z } = sim.skier
+    const ramp = tricks && course.ramps.find((r) => r.z + r.l / 2 > z && r.z - z < 35 && Math.abs(r.x - x) < 15)
+    return { ...ride(sim, ramp ? (at) => aim(at, ramp) : along), down: tuck }
   })
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { LOOP, PHYS } from './config'
-import { generateCourse, playedCourse } from './course'
+import { playedCourse, setPlayedCourse } from './course'
 import { type Flight, flightGround, planFlight } from './flight'
-import { isRecording, unpackInput } from './replay'
+import { isRecording, recordedCourse, unpackInput } from './replay'
 import { createSim, type Input, type Sim, stepSim } from './sim'
 import { terrainHeight } from './terrain'
 
@@ -54,7 +54,10 @@ const hopping = (x: number) => {
 }
 const recorded = Object.values(saved).flatMap((run) => {
   if (!isRecording(run)) throw new Error('not a recording')
-  return jumpsOf(createSim(generateCourse(run.seed)), run.inputs.length, (i) => unpackInput(run.inputs[i] ?? 0))
+  setPlayedCourse(recordedCourse(run)) // jumps are drawn over the snow of the course being played
+  const jumps = jumpsOf(createSim(playedCourse()), run.inputs.length, (i) => unpackInput(run.inputs[i] ?? 0))
+  setPlayedCourse(course)
+  return jumps
 })
 
 describe.each([

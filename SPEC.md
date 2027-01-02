@@ -32,7 +32,7 @@ A top-down freestyle ski game in 3D (inspired by https://x.com/almonk/status/210
 - All pines share one geometry: the shapes are morph targets, so one draw call shows any mix of them. The largest shape sets the cost of each tree, 165 triangles. Within 4 m of the camera a tree is drawn without its undersides, which would fill the picture when the chase camera passes through it
 - Gates: a flag at each end of the line that scores, hung away from the opening. Each is a small tent, 1.45 m wide, in the gate's colour with a white band across, closed at its ends, so it is broad from above, from behind and from the side. Its pole stands in a small heap of snow. Cloth and heap are lit from above on every side, or the one facing the skier would be nearly black at sunset
 - Nothing marks the way to a kicker or its size: as in a snowpark, the kicker itself is what you look for
-- Only what is in view is drawn, and only what is near enough to throw a shadow there is drawn into the shadows: snow goes in stretches of about 100 m of slope (`snowPieces` in `src/scene/snowMesh.ts`), trees in 50 m, left and right apart (`src/scene/Obstacles.tsx`), rocks in 250 m. What has few triangles but many pieces is one mesh for the whole course: all gates, the lift's chairs, its cables with the hangers. A run starts with about 110 draw calls in chase, shadows and skier included. At 1280×800 a frame has at most about 0.66 million triangles, in hard turns in chase (`src/scene/theme.test.tsx` checks a straight run without the skier, which has fewer)
+- Only what is in view is drawn, and only what is near enough to throw a shadow there is drawn into the shadows: snow goes in stretches of about 100 m of slope (`snowPieces` in `src/scene/snowMesh.ts`), trees in pieces of 50 m by 35 m across (`src/scene/Obstacles.tsx`), rocks in 250 m. What has few triangles but many pieces is one mesh for the whole course: all gates, the lift's chairs, its cables with the hangers. A run starts with about 110 draw calls in chase, shadows and skier included. At 1280×800 a frame has at most about 0.66 million triangles, in hard turns in chase (`src/scene/theme.test.tsx` checks a straight run without the skier, which has fewer)
 - Dark faceted boulders in three shapes, equally high and about equally wide, with snow on at most a fifth of their top, so they stand out from the snow they lie in: at least 3:1 in typical contrast, in both cameras
 - Kickers: a coloured deck with a dark rim along both sides and the lip and arrows that point over it, all painted in the slope that is ridden; packed snow at the sides, rainbow stripes under the lip
 - A soft dark mark on the snow under trees and rocks, made of the drawn snow's own triangles
@@ -77,22 +77,30 @@ Losing window focus or hiding the tab pauses a run; coming back leaves it paused
 
 ## Rules
 
-- One fixed-length course (map 1, seeded, 1400 m), start → finish line. The game can play others: a course (`Course` in `src/game/course.ts`) holds its piste edges, obstacles, kickers, gates, par time and the key of its best score, and `switchCourse` (`src/game/runtime.ts`) changes it between runs, scenery included, without a reload. Players can't choose one yet. In `pnpm dev`, `__powder.playSeed(2)` in the browser console does, on the title and results screens. The clock stops at the line; the skier brakes to a stop in the run-out, and any trick still in the air counts before results show
+- Two maps, both 1400 m downhill from start → finish line, chosen on the title and results screens:
+  - **Fall Line**: seeded (`generateCourse`), a straight piste 68 m wide with 14 kickers and 12 gates. Par time 117 s
+  - **Slalom** (`src/game/slalom.ts`): drawn by hand, a piste that winds left and right in nine bends, up to 56° off straight down, while the slope still falls straight down. About 1600 m along its middle, par time 125 s. Nobody gets down without steering, and nobody has to brake
+    - 21–35 m wide straight across the slope, narrowest in the tight bends (12 m across the way it runs there), and as wide as Fall Line in the finish area. The forest follows its edges, with a dense first row; the snow is banked up outside bends (drawn only). Trees and rocks on the piste are few
+    - At 755 m it forks for 200 m: the short line is narrow and straight with a small kicker, the long way a wide bend with a gate
+    - Six kickers, all on straights with room to land: small at 50, 312 and 795 m, a medium and a big one side by side at 645 m, a big one before the finish. Ten gates, most on the inside of a bend's widest point
+    - The lift crosses over the piste; its poles stand in the forest, and in the finish area
+- A course (`Course` in `src/game/course.ts`) holds its piste edges, obstacles, kickers, gates, par time and the key of its best score. `switchCourse` (`src/game/runtime.ts`) changes it between runs, scenery included, without a reload. In `pnpm dev`, `__powder.playSeed(2)` in the browser console plays another seed, on the title and results screens
+- The clock stops at the line; the skier brakes to a stop in the run-out, and any trick still in the air counts before results show
 - Kickers in three sizes (0.8 / 1.3 / 2.2 m) — air time grows with height. Space on a kicker pops (stronger near the lip, small grace window just after); Space elsewhere is a small ollie
 - Tricks: spins (per 180°), flips (per 360°), Corks (backflip + spin) and Mistys (frontflip + spin; the same points as a Cork), shifty (~90° twist and back, no spin), grabs (per held time; Safety, Mute and Tail Grab, named after the one held longest, Mute worth the most), Big Air (over 0.9 s of air with nothing else, a few points). Must land with skis roughly aligned with travel direction, upright, and not grabbing — otherwise it's a crash. A grab still held at touchdown has 0.1 s to be let go: the trick then counts as it was at touchdown, otherwise (or on taking off again still holding) it's a "Didn't let go" crash
 - Clean landings add tricks to a **combo pot**, which banks into Style after ~2.5 s of clean riding. The pot is the tricks' points times the multiplier: the number of kickers in the combo, at least ×1 and at most ×8
 - **Each kicker counts once per run**: its first jump uses it up, however it ends; landed with a trick, it pays in full and raises the multiplier. Later jumps off the same kicker pay nothing
 - **Hops** (tricks off flat snow) don't raise the multiplier, and fade: the first pays in full, the second half, the third a quarter, further ones nothing. Landing a trick off a new kicker makes hops fresh again; banking or crashing doesn't. The bank timer waits during a jump, but a jump without a paying trick doesn't keep the combo alive: its air time counts as clean riding on landing. So hops link kickers, but hopping alone never adds up to a run, standing still included. The landing message says when a hop pays less or nothing
-- **Crash** (hit tree/rock/lift pole, or bad landing): lose the unbanked pot, tumble briefly, speed cut heavily → next trick is harder. Trees, rocks and lift poles block only as high as they are drawn: skis above the top of a rock clear it, bumps in the snow included
+- **Crash** (hit tree/rock/lift pole, or bad landing): lose the unbanked pot, tumble briefly, speed cut heavily → next trick is harder. The skier gets up facing along the piste. Trees, rocks and lift poles block only as high as they are drawn: skis above the top of a rock clear it, bumps in the snow included
 - Passing between gate flags: small style bonus. No tree, rock or lift pole stands in a gate, in the 15 m before it or in the 10 m after it
-- Finish: final score = style + time bonus (faster = more)
+- Finish: final score = style + time bonus (60 points for every second faster than the map's par time)
 
 ## Screens
 
-- Title: POWDER, New game button, skier picker (one per model in `public/models`, remembered in localStorage), camera picker, time of day picker, controls legend
+- Title: POWDER, New game button, map picker (remembered in localStorage; new players and those without a usable saved value get Fall Line), skier picker (one per model in `public/models`, remembered in localStorage), camera picker, time of day picker, controls legend
 - In run: HUD, trick/combo popup, pause overlay
-- Results: time, style, time bonus, total, best (localStorage, per course and version of the scoring rules), New game
+- Results: time, style, time bonus, total, best (localStorage, per course and version of the scoring rules), New game, map picker
 
 ## After MVP (not now)
 
-Yeti, NPC skiers/snowboarders/dogs, moving chairlift, more maps, mobile/touch, endless mode.
+Yeti, NPC skiers/snowboarders/dogs, moving chairlift, mobile/touch, endless mode.
