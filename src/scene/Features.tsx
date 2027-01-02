@@ -61,7 +61,7 @@ function Chairlift() {
       <mesh name="cables" geometry={cables}>
         <meshStandardMaterial color={colors.cable} />
       </mesh>
-      <mesh name="lift" geometry={lift} castShadow receiveShadow>
+      <mesh name="lift" geometry={lift} castShadow>
         <meshLambertMaterial vertexColors />
       </mesh>
     </>
