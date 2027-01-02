@@ -124,7 +124,7 @@ export function createSim(course: Course): Sim {
   return {
     course,
     nearby: bucketObstacles(course),
-    snow: createTerrain(course.ramps),
+    snow: createTerrain(course.ramps, course.bank),
     skier: {
       x: 0,
       z: 0,
@@ -314,13 +314,14 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
 
   if (s.recoverT > 0) s.recoverT = Math.max(0, s.recoverT - dt)
   if (s.crashT > 0) {
-    // sliding on the snow, slowing down and swinging back toward the fall line
+    // sliding on the snow, slowing down and swinging round to face along the piste
     s.crashT -= dt
     s.speed = Math.max(0, s.speed - 5 * dt)
-    s.heading *= 1 - Math.min(1, dt * 3)
+    const along = offPiste(sim.course, s.x, s.z).lane.heading
+    s.heading = along + (s.heading - along) * (1 - Math.min(1, dt * 3))
     if (s.crashT <= 0) {
       s.crashT = 0
-      s.heading = 0
+      s.heading = along
       s.speed = Math.max(s.speed, 3)
       s.recoverT = PHYS.recoverDuration
     }
@@ -426,11 +427,11 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
       const dz = s.z - o.z
       const min = o.r + PHYS.skierRadius
       if (dx * dx + dz * dz < min * min && heightOver(sim, o) < o.h) {
-        // bounce off to the side so the slide (and the fall line) is clear of the obstacle
+        // bounce off to the side so the slide (and the way down) is clear of the obstacle
         const side = Math.sign(dx) || 1
         crash(sim, CRASH_REASON[o.kind], events, side)
         s.x = o.x + side * (min + 0.6)
-        s.heading = side * 0.5
+        s.heading = offPiste(sim.course, s.x, s.z).lane.heading + side * 0.5
         break
       }
     }
@@ -443,7 +444,7 @@ export function stepSim(sim: Sim, rawInput: Input, dt: number): SimEvent[] {
     s.x = lane.x + side * (lane.half + 3)
     if (s.crashT <= 0 && s.recoverT <= 0) {
       crash(sim, 'Lost in the woods', events, -side)
-      s.heading = -side * 0.5
+      s.heading = lane.heading - side * 0.5
     }
   }
 

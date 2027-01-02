@@ -6,7 +6,7 @@ import { useGame } from '../game/store'
 import { Overlay } from './Overlay'
 
 // the real one puts a dev handle on `window`, which Node doesn't have
-vi.mock(import('../game/runtime'), () => ({ startRun: vi.fn<() => void>() }))
+vi.mock(import('../game/runtime'), () => ({ startRun: vi.fn<() => void>(), chooseMap: vi.fn<() => void>() }))
 
 it('tells players to let go of a grab before landing', () => {
   expect(renderToStaticMarkup(<Overlay />)).toContain('let go of a grab before you land')
@@ -30,8 +30,11 @@ it.each([
   expect(html).toContain(`<kbd>↓</kbd><span>${down}</span>`)
 })
 
-it('tells screen readers which skier, camera and time of day are selected', () => {
+it('tells screen readers which map, skier, camera and time of day are selected', () => {
   const html = renderToStaticMarkup(<Overlay />)
+  expect(html).toContain('role="group" aria-label="Map"')
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Fall Line</u)
+  expect(html).toMatch(/aria-pressed="false"[^>]*>Slalom</u)
   expect(html).toContain('role="group" aria-label="Skier"')
   expect(html).toContain('role="group" aria-label="Camera"')
   expect(html).toMatch(/aria-pressed="true"[^>]*>Orange</u)

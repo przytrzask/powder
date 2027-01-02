@@ -368,7 +368,7 @@ describe('what is drawn', () => {
     expect(draws.length).toBeLessThan(60)
   })
 
-  // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.65 million
+  // a little above what it takes now, so drawing the whole slope's trees or snow again fails; turns take up to 0.67 million
   it.each([
     ['chase', 480_000],
     ['classic', 350_000],

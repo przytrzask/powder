@@ -97,13 +97,15 @@ it('keeps the best score of every course, and the one saved before there were ot
   }
   const { useGame } = await freshStore({ getItem: (key) => saved.get(key) ?? null, setItem })
   const { generateCourse, setPlayedCourse } = await import('./course')
-  setPlayedCourse(generateCourse(2))
+  const { courseOf } = await import('./maps')
+  setPlayedCourse(courseOf('slalom'))
   useGame.getState().finish(result)
   expect(useGame.getState().results).toMatchObject({ best: 1500, newBest: true })
   setPlayedCourse(generateCourse())
   useGame.getState().finish(result)
   expect(useGame.getState().results).toMatchObject({ best: 2000, newBest: false })
   expect(saved.get('powder.best.v2.1400')).toBe('2000')
+  expect(saved.get('powder.best.v2.slalom')).toBe('1500')
 })
 
 describe('phase mirror', () => {

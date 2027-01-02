@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 import { COURSE, PHYS } from './config'
+import type { MapId } from './maps'
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0
@@ -16,9 +17,11 @@ export function mulberry32(seed: number) {
 export type Obstacle = { kind: 'tree' | 'rock' | 'pole'; x: number; z: number; r: number; h: number; scale: number; rot: number }
 export type Ramp = { x: number; z: number; w: number; l: number; h: number }
 export type Gate = { x: number; z: number; halfWidth: number; color: 'red' | 'second' }
-/** A strip of piste where it crosses one height of the slope: its middle, and from there to its edges. */
-export type Lane = { x: number; half: number }
+/** A strip of piste where it crosses one height of the slope: its middle, from there to its edges, and which way it runs (0 = straight down). */
+export type Lane = { x: number; half: number; heading: number }
 export type Course = {
+  /** the map it is, if it is one players can choose (`maps.ts`); otherwise its seed is enough to build it again */
+  map?: MapId
   /** what its best score is saved under, so different for every course; raise the version in `store.ts` when the rules change */
   scoreKey: string
   seed: number
@@ -26,6 +29,8 @@ export type Course = {
   par: number
   /** the piste at a height of the slope, more than one where it forks: beyond its edges is the forest */
   lanes: (z: number) => readonly [Lane, ...Lane[]]
+  /** snow piled up on top of the bumps (m), such as the banked outside of bends */
+  bank?: (x: number, z: number) => number
   obstacles: Obstacle[]
   ramps: Ramp[]
   gates: Gate[]
@@ -54,6 +59,17 @@ const TREE_HEIGHT = 5
 const ROCK_HEIGHT = 0.57
 const TREE_BRANCHES = 1.5 // radius of the lowest ones, which reach out over the trunk circle you crash into
 const heightOf = (kind: 'tree' | 'rock', scale: number) => (kind === 'tree' ? TREE_HEIGHT : ROCK_HEIGHT) * scale
+
+/** A tree or rock as solid as it is drawn. */
+export const obstacle = (kind: 'tree' | 'rock', x: number, z: number, scale: number, rot: number): Obstacle => ({
+  kind,
+  x,
+  z,
+  r: (kind === 'tree' ? 0.7 : 1.1) * scale,
+  h: heightOf(kind, scale),
+  scale,
+  rot,
+})
 
 /**
  * Whether an obstacle stands in a gate's opening, or in the way in or out of it: near enough for a skier there to
@@ -141,7 +157,7 @@ export function generateCourse(seed = COURSE.seed): Course {
   // (on other seeds that can be a lift pole; the cable just spans the gap).
   const clearOfGates = obstacles.filter((o) => !gates.some((g) => blocksGate(o, g)))
 
-  const lanes = [{ x: 0, half: corridor }] as const
+  const lanes = [{ x: 0, half: corridor, heading: 0 }] as const
   return {
     // the first course has always been saved under its length
     scoreKey: seed === COURSE.seed ? String(length) : `seed-${seed}`,

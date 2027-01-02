@@ -21,7 +21,7 @@ const idle: Input = {
   tail: false,
 }
 
-/** The sim state a replay must reproduce exactly (the course and the obstacle lookup are rebuilt from the seed). */
+/** The sim state a replay must reproduce exactly (the course and the obstacle lookup are built again). */
 const outcome = ({ sim, events }: ReturnType<typeof replay>) => ({
   skier: sim.skier,
   time: sim.time,
@@ -38,7 +38,7 @@ const outcome = ({ sim, events }: ReturnType<typeof replay>) => ({
  */
 function playLive(frameTimes: (frame: number) => number, inputFor: (step: number) => Input, steps: number) {
   const sim = createSim(generateCourse(COURSE.seed))
-  const recording = createRecording(COURSE.seed)
+  const recording = createRecording(sim.course)
   const clock = createClock()
   const events: SimEvent[] = []
   const played = { steps: 0, frames: 0 }
@@ -83,6 +83,19 @@ describe('recorded runs', () => {
     })
   }
 
+  // change these only together with the rules or the tuning of the sim: then every saved best score is off too
+  it.each([
+    ['bot-full-run', 111.617, 12_658],
+    ['bot-slalom', 74.658, 3592],
+  ])('%s still ends as it did when it was recorded', (name, time, style) => {
+    const data = saved[`./replays/${name}.json`]
+    if (!isRecording(data)) throw new Error('not a recording')
+    const { sim } = replay(data)
+    expect(sim.finished).toBe(true)
+    expect(sim.time).toBeCloseTo(time, 3)
+    expect(sim.style).toBe(style)
+  })
+
   it('a recording made while playing replays to exactly the run that was played', () => {
     const live = playLive(() => 1 / 144, scripted, 120 * 20)
     expect(live.recording.inputs).toHaveLength(120 * 20)
@@ -102,6 +115,7 @@ describe('recorded runs', () => {
   it('rejects data that is not a recording', () => {
     expect(isRecording(null)).toBe(false)
     expect(isRecording({ version: 1, seed: 1, dt: LOOP.dt, inputs: [1, 'x'] })).toBe(false)
+    expect(isRecording({ version: 1, map: 'atlantis', seed: 1, dt: LOOP.dt, inputs: [] })).toBe(false)
     expect(isRecording({ version: 2, seed: 1, dt: LOOP.dt, inputs: [] })).toBe(false)
     const file: unknown = JSON.parse('{"version":1,"seed":1,"dt":0.008333333333333333,"inputs":[0,127]}')
     expect(isRecording(file)).toBe(true)
