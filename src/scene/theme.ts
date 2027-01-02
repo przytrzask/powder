@@ -46,7 +46,7 @@ export type Theme = {
   pole: string
   /** the band across a gate's flags */
   flagWhite: string
-  lift: { pole: string; arm: string; head: string; cable: string; chair: string }
+  lift: { pole: string; arm: string; pad: string; cable: string; chair: string }
   /** the groove, and the shaded edge that shows falling snow against the piste in classic */
   track: string
   /** flying snow */
@@ -58,7 +58,7 @@ type Upcoming = {
   trackEdge: string
 }
 
-const LIFT_HEAD = '#f2c230'
+const LIFT_PAD = '#f2c230'
 
 const sunset: Theme & Upcoming = {
   snow: '#fff0e6',
@@ -89,7 +89,7 @@ const sunset: Theme & Upcoming = {
   gates: { red: '#de1a4d', second: '#1a5f9f' },
   pole: '#2b2440',
   flagWhite: '#ffffff',
-  lift: { pole: '#2b2440', arm: '#2b2440', head: LIFT_HEAD, cable: '#2b2440', chair: '#4a4063' },
+  lift: { pole: '#2b2440', arm: '#2b2440', pad: LIFT_PAD, cable: '#2b2440', chair: '#a98da8' },
   track: '#9a8fc4',
   trackEdge: '#fff3e6',
   spray: '#fbeef2',
@@ -122,7 +122,7 @@ const morning: Theme & Upcoming = {
   gates: { red: '#d61f3c', second: '#1d5fd6' },
   pole: '#22262e',
   flagWhite: '#ffffff',
-  lift: { pole: '#22262e', arm: '#22262e', head: LIFT_HEAD, cable: '#22262e', chair: '#6f5a5e' },
+  lift: { pole: '#22262e', arm: '#22262e', pad: LIFT_PAD, cable: '#22262e', chair: '#a9bccf' },
   track: '#7fa3d2',
   trackEdge: '#ffffff',
   spray: '#f3f8ff',

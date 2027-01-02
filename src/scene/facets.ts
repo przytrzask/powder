@@ -35,3 +35,52 @@ export class Facets {
     return g
   }
 }
+
+/** Takes a point near a thing, counted from the snow at its foot, to its place in the geometry. */
+export type Place = (x: number, y: number, z: number) => Point
+
+/** An upright tube with a lid. */
+export function tube(
+  facets: Facets,
+  place: Place,
+  color: THREE.Color,
+  sides: number,
+  [y0, r0]: [number, number],
+  [y1, r1]: [number, number],
+) {
+  const around = (i: number, r: number, y: number) => {
+    const angle = (i / sides) * Math.PI * 2
+    return place(Math.cos(angle) * r, y, Math.sin(angle) * r)
+  }
+  for (let i = 0; i < sides; i++) {
+    const out = ((i + 0.5) / sides) * Math.PI * 2
+    facets.add([around(i, r0, y0), around(i + 1, r0, y0), around(i + 1, r1, y1), around(i, r1, y1)], color, [
+      Math.cos(out),
+      0,
+      Math.sin(out),
+    ])
+  }
+  facets.add(
+    Array.from({ length: sides }, (_, i) => around(i, r1, y1)),
+    color,
+    [0, 1, 0],
+  )
+}
+
+/**
+ * Lights things much like the level snow around them, from whichever side they are seen: under a low sun the
+ * side facing the skier is often the one in the shade, where its colours turn nearly black and white turns grey.
+ * `lean`: how far faces lean up towards the light; the more, the less their sides differ.
+ */
+export function catchLight(geometry: THREE.BufferGeometry, lean = 1) {
+  const normals = geometry.getAttribute('normal')
+  const normal = new THREE.Vector3()
+  for (let i = 0; i < normals.count; i++) {
+    normal.fromBufferAttribute(normals, i)
+    if (normal.y < -0.5) normal.negate() // the inside of a cloth and the bottom of a seat, lit like their other side
+    normal.y += lean
+    normal.normalize()
+    normals.setXYZ(i, normal.x, normal.y, normal.z)
+  }
+  return geometry
+}

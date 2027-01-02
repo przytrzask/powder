@@ -121,3 +121,17 @@ it('builds the scene of another course and frees what it replaces', async () => 
   expect(freed.size).toBeGreaterThan(30)
   expect(kept.size).toBeLessThan(10) // the banner, the sky and the spray
 }, 20_000) // builds the slope twice, which takes CI seconds
+
+/** How many meshes the lift has: poles with chairs, and cables. */
+const lift = () => ['lift', 'cables'].map((name) => scene.getObjectsByProperty('name', name).length)
+
+it('draws no lift on a course without poles, and the lift again on one with poles', () => {
+  act(() => {
+    switchCourse({ ...second, obstacles: second.obstacles.filter((o) => o.kind !== 'pole') })
+  })
+  expect(lift()).toEqual([0, 0])
+  act(() => {
+    switchCourse(second)
+  })
+  expect(lift()).toEqual([1, 1])
+}, 20_000)
