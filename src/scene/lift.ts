@@ -39,7 +39,7 @@ const backRest = (z: number): Point[] => [
 export function chairGeometry(colors: Colors) {
   const facets = new Facets()
   const [frame, cloth] = [new THREE.Color(colors.chair).multiplyScalar(0.6), new THREE.Color(colors.chair)]
-  box(facets, [0, -0.72, -0.3], [0.07, 1.5, 0.07], frame, 'y') // hangs from the cable, behind the back
+  box(facets, [0, -0.7, -0.32], [0.07, 1.46, 0.07], frame, 'y') // hangs from the cable, behind the back
   box(facets, [0, -2.05, 0.08], [1.5, 0.12, 0.56], cloth)
   facets.add(backRest(-0.18), cloth, [0, 0, 1])
   facets.add(backRest(-0.2), cloth, [0, 0, -1])
@@ -57,10 +57,10 @@ export function poleGeometry({ x, z, r, h }: Obstacle, colors: Colors) {
   const [steel, arm, pad] = [new THREE.Color(colors.pole), new THREE.Color(colors.arm), new THREE.Color(colors.pad)]
   tube(facets, asIs, steel, 7, [PAD.height, 0.25], [h, 0.18])
   box(facets, [0, h - 0.4, 0], [4.2, 0.25, 0.35], arm)
-  for (const side of [-1, 1]) box(facets, [side * CABLE.aside, CABLE.high + 0.13, 0], [0.16, 0.2, 1.3], arm) // the wheels that hold the cables
+  for (const side of [-1, 1]) box(facets, [side * CABLE.aside, CABLE.high + 0.15, 0], [0.16, 0.25, 1.3], arm) // the wheels that hold the cables
   tube(facets, asIs, pad, 8, [FOOT, r], [PAD.height, r])
   tube(facets, asIs, steel, 8, [PAD.band[0], r + 0.015], [PAD.band[1], r + 0.015])
-  return facets.geometry().translate(x, terrainHeight(x, z), z)
+  return catchLight(facets.geometry()).translate(x, terrainHeight(x, z), z)
 }
 
 type Line = Pick<Course, 'liftX' | 'length' | 'obstacles'>

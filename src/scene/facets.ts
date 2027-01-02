@@ -76,7 +76,7 @@ export function catchLight(geometry: THREE.BufferGeometry) {
   const normal = new THREE.Vector3()
   for (let i = 0; i < normals.count; i++) {
     normal.fromBufferAttribute(normals, i)
-    if (normal.y < 0) normal.negate() // the inside of a cloth, lit like its outside
+    if (normal.y < -0.5) normal.negate() // the inside of a cloth and the bottom of a seat, lit like their other side
     normal.y += 1
     normal.normalize()
     normals.setXYZ(i, normal.x, normal.y, normal.z)
