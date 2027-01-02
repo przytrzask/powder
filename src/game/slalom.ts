@@ -5,7 +5,7 @@ import { type Course, type Gate, type Lane, mulberry32, type Obstacle, obstacle,
 
 const LENGTH = 1400
 const SEED = 75
-const PAR = 125 // s; following the piste takes about 9 s longer than on the first map, and so does this
+const PAR = 140 // s; following the piste takes about 23 s longer than on the first map, and so does this
 
 /** The middle of the piste and half its width at a height of the slope. It runs straight down at a knot and bends in between. */
 type Knot = readonly [z: number, x: number, half: number]

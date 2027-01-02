@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import { COURSE, PHYS } from './config'
+import { COURSE, PHYS, TOP_SPEED } from './config'
 import type { MapId } from './maps'
 
 export function mulberry32(seed: number) {
@@ -49,6 +49,7 @@ const RAMP_SIZES: readonly [RampSize, ...RampSize[]] = [
 const LIFT_SPACING = 60
 // length of the approach in front of each kicker
 export const RAMP_RUN_IN = 15
+const LANDING_RUN_OUT = 12 // m kept clear after the longest landing straight off a kicker: about half a second at top speed
 // Snow kept clear before and after each gate's line: as long an approach as a kicker's run-in, and room to turn away
 // after the gate.
 const GATE_APPROACH = RAMP_RUN_IN
@@ -80,6 +81,17 @@ function blocksGate(o: Obstacle, g: Gate) {
   const sideReach = o.kind === 'tree' ? Math.max(reach, TREE_BRANCHES * o.scale) : reach
   return Math.abs(o.x - g.x) < g.halfWidth + sideReach && o.z > g.z - GATE_APPROACH - reach && o.z < g.z + GATE_EXIT + reach
 }
+
+/** How far a fully popped jump goes off a kicker this high, at top speed. */
+export function longestJump(h: number) {
+  const up = PHYS.rampVy * Math.sqrt(h / 1.3) + TOP_SPEED * PHYS.rampSpeedFactor + PHYS.rampPop
+  const air = (up + Math.sqrt(up ** 2 + 2 * PHYS.gravity * h)) / PHYS.gravity
+  return Math.log(1 + PHYS.airDrag * TOP_SPEED * air) / PHYS.airDrag
+}
+
+/** Whether an obstacle stands where a jump straight off a kicker lands, or rides out. */
+const blocksLanding = (o: Obstacle, r: Ramp) =>
+  Math.abs(o.x - r.x) < r.w / 2 + o.r + PHYS.skierRadius && o.z > r.z && o.z < r.z + r.l / 2 + longestJump(r.h) + LANDING_RUN_OUT + o.r
 
 export function generateCourse(seed = COURSE.seed): Course {
   const rand = mulberry32(seed)
@@ -152,10 +164,10 @@ export function generateCourse(seed = COURSE.seed): Course {
     }
   }
 
-  // Clear the gates last. Skipping these spots while scattering would draw other random numbers from there on and
-  // reshuffle the rest of the course; this way only what stands in the way of a gate goes
+  // Clear the gates and the long landings last. Skipping these spots while scattering would draw other random numbers
+  // from there on and reshuffle the rest of the course; this way only what stands in the way goes
   // (on other seeds that can be a lift pole; the cable just spans the gap).
-  const clearOfGates = obstacles.filter((o) => !gates.some((g) => blocksGate(o, g)))
+  const inTheWay = (o: Obstacle) => gates.some((g) => blocksGate(o, g)) || ramps.some((r) => blocksLanding(o, r))
 
   const lanes = [{ x: 0, half: corridor, heading: 0 }] as const
   return {
@@ -164,7 +176,7 @@ export function generateCourse(seed = COURSE.seed): Course {
     seed,
     par: length / 12,
     lanes: () => lanes,
-    obstacles: clearOfGates,
+    obstacles: obstacles.filter((o) => !inTheWay(o)),
     ramps,
     gates,
     liftX: LIFT_X,

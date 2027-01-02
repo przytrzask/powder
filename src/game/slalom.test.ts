@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createRig, updateRig } from '../scene/cameraRig'
-import { COURSE, LOOP, PHYS } from './config'
+import { COURSE, LOOP, TOP_SPEED } from './config'
 import { offPiste } from './course'
 import { createPose } from './loop'
 import { courseOf } from './maps'
@@ -75,7 +75,7 @@ describe('kickers', () => {
   it.each(course.ramps.map((ramp) => ({ ramp, at: `${ramp.z} m, ${ramp.h} m high` })))(
     'can be jumped and ridden away from at $at',
     ({ ramp }) => {
-      for (const speed of [12, 17, PHYS.maxSpeed])
+      for (const speed of [12, 17, TOP_SPEED])
         for (const heading of [-0.1, 0, 0.1])
           for (const jumpHeld of [false, true]) {
             const sim = createSim(course)
@@ -139,7 +139,7 @@ it.each(['classic', 'chase'] as const)('shows at full speed where the piste goes
   const camera = new THREE.PerspectiveCamera(38, 1.6, 1, 260)
   const pose = createPose()
   const dt = 1 / 60
-  for (let z = 0; z < course.length - 60; z += PHYS.maxSpeed * dt * Math.cos(middle(z).heading)) {
+  for (let z = 0; z < course.length - 60; z += TOP_SPEED * dt * Math.cos(middle(z).heading)) {
     const { x, heading } = middle(z)
     Object.assign(pose, { x, z, heading })
     updateRig(rig, camera, pose, mode, dt, z === 0)

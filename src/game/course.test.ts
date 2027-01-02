@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { PHYS } from './config'
+import { LOOP, PHYS, TOP_SPEED } from './config'
 import { bucketObstacles, type Gate, generateCourse, type Obstacle, offPiste } from './course'
 import { courseOf } from './maps'
 import { createSim, type Input, stepSim } from './sim'
@@ -59,15 +59,40 @@ describe.each([...SEEDS, 'slalom'] as const)('gates of course %s', (which) => {
   })
 })
 
-it('builds the first course exactly as it always was, saved under the name its best scores have', () => {
+it('builds the first course exactly as it is known, saved under the name its best scores have', () => {
   const { scoreKey, par, obstacles, ramps, gates, liftX, length } = generateCourse()
   let hash = 0
   for (const c of JSON.stringify({ obstacles, ramps, gates, liftX, length }))
     hash = (Math.imul(hash, 31) + (c.codePointAt(0) ?? 0)) % 2 ** 31
-  expect(hash).toBe(1_745_646_694)
+  expect(hash).toBe(2_117_058_723)
   expect(scoreKey).toBe('1400')
   expect(par).toBeCloseTo(1400 / 12)
   expect(generateCourse(2).scoreKey).not.toBe(scoreKey)
+})
+
+describe.each([...SEEDS, 'slalom'] as const)('landings of course %s', (which) => {
+  const course = which === 'slalom' ? courseOf(which) : generateCourse(which)
+
+  it('are clear straight off every kicker, at top speed standing and tucked, popped or not', () => {
+    for (const ramp of course.ramps)
+      for (const speed of [18.9, TOP_SPEED])
+        for (const pop of [0, 1]) {
+          const sim = createSim(course)
+          const s = sim.skier
+          Object.assign(s, { x: ramp.x, z: ramp.z + ramp.l / 2 - 0.3, speed, pop })
+          let landed = 0
+          // and for 0.4 s after it, enough to start steering
+          for (let i = 0; i < 5 / LOOP.dt && landed < 0.4 / LOOP.dt; i++) {
+            const events = stepSim(sim, { ...idle, jumpHeld: pop === 1 && i < 3 }, LOOP.dt)
+            expect(
+              events.filter((e) => e.type === 'crash'),
+              `kicker at ${ramp.z} m, ${speed} m/s, pop ${pop}`,
+            ).toEqual([])
+            if (i > 10 && !s.airborne) landed++
+            if (sim.crossed) break
+          }
+        }
+  })
 })
 
 describe('a piste that winds and forks', () => {

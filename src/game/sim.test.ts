@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { PHYS, SCORE } from './config'
+import { PHYS, SCORE, TOP_SPEED } from './config'
 import { type Course, generateCourse } from './course'
 import { createSim, stepSim, type Input, type SimEvent } from './sim'
+import { steer } from './testBots'
 import { judgeLanding } from './tricks'
 
 const idle: Input = {
@@ -209,6 +210,97 @@ describe('stepSim', () => {
     run(brake, 4, () => ({ up: true }))
     expect(tuck.skier.speed).toBeGreaterThan(10)
     expect(brake.skier.speed).toBeLessThan(tuck.skier.speed / 2)
+  })
+
+  describe('speed is earned', () => {
+    /** Straight down 1400 m. */
+    const straight = (down: boolean) => {
+      const sim = createSim(emptyCourse({ length: 1400 }))
+      let fastest = 0
+      for (let i = 0; i < 120 * 120 && !sim.crossed; i++) {
+        stepSim(sim, { ...idle, down }, DT)
+        fastest = Math.max(fastest, sim.skier.speed)
+      }
+      return { time: sim.time, fastest: fastest * 3.6 }
+    }
+
+    it('a tuck is much faster over a whole straight run, and drag alone sets both top speeds', () => {
+      const [standing, tucked] = [straight(false), straight(true)]
+      expect(standing.fastest).toBeGreaterThan(66)
+      expect(standing.fastest).toBeLessThan(69)
+      expect(tucked.fastest).toBeGreaterThan(88)
+      expect(tucked.fastest).toBeLessThan(91)
+      expect(tucked.fastest / 3.6).toBeCloseTo(TOP_SPEED, 1)
+      expect(TOP_SPEED).toBeLessThan(PHYS.maxSpeed)
+      expect(tucked.time).toBeLessThan(standing.time - 15)
+    })
+
+    it('gains next to nothing in a tuck while swinging from side to side', () => {
+      const swing = (tuck: boolean) => {
+        const sim = createSim(emptyCourse())
+        let side = 1
+        run(sim, 30, () => {
+          if (Math.abs(sim.skier.heading - side * 0.5) < 0.08) side = -side
+          return steer(sim, side * 0.5, tuck)
+        })
+        return sim.skier.z
+      }
+      expect(swing(true)).toBeLessThan(swing(false) * 1.02)
+    })
+  })
+
+  describe('turning', () => {
+    /** Radius (m) of a full turn at a steady speed. */
+    const radius = (kmh: number, down = false) => {
+      const sim = createSim(emptyCourse())
+      const s = sim.skier
+      Object.assign(s, { z: 100, heading: -1 })
+      run(sim, 0.5, () => {
+        s.speed = kmh / 3.6
+        return { right: true, down }
+      })
+      return kmh / 3.6 / s.turning
+    }
+
+    it('takes a much wider arc at top speed than at low speed, and a wider one still in a tuck', () => {
+      expect(radius(20)).toBeLessThan(3)
+      expect(radius(68)).toBeGreaterThan(3.5 * radius(20))
+      // wider than speed alone makes it
+      expect(radius(68) / 68).toBeGreaterThan((1.2 * radius(20)) / 20)
+      expect(radius(68, true)).toBeGreaterThan(1.5 * radius(68))
+      expect(radius(TOP_SPEED * 3.6, true)).toBeGreaterThan(25)
+    })
+
+    it('builds up and ends over a moment, and stops at the widest angle', () => {
+      const sim = createSim(emptyCourse())
+      const s = sim.skier
+      run(sim, PHYS.turnEase / 2, () => ({ left: true }))
+      const half = s.turning
+      run(sim, PHYS.turnEase, () => ({ left: true }))
+      expect(half).toBeLessThan(0)
+      expect(s.turning).toBeLessThan(1.7 * half)
+      run(sim, PHYS.turnEase + DT)
+      expect(s.turning).toBe(0)
+      const { heading } = s
+      run(sim, 0.5)
+      expect(s.heading).toBe(heading)
+      run(sim, 2, () => ({ left: true }))
+      expect(s.heading).toBe(-PHYS.maxHeading)
+      // and turns back without a delay
+      run(sim, 0.1, () => ({ right: true }))
+      expect(s.heading).toBeGreaterThan(-PHYS.maxHeading + 0.02)
+    })
+
+    it('does not carry over from before a jump or a crash', () => {
+      const jump = createSim(emptyCourse())
+      run(jump, 0.3, () => ({ right: true }))
+      stepSim(jump, { ...idle, right: true, jump: true }, DT)
+      expect(jump.skier).toMatchObject({ airborne: true, turning: 0 })
+      const crash = createSim(emptyCourse({ obstacles: [{ kind: 'tree', x: 0, z: 3, r: 2, h: 5, scale: 1, rot: 0 }] }))
+      run(crash, 0.3, () => ({ right: true }))
+      expect(crash.skier.crashT).toBeGreaterThan(0)
+      expect(crash.skier.turning).toBe(0)
+    })
   })
 
   it('launches off a ramp, spins, and banks the combo after clean riding', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { LOOP, PHYS } from './config'
+import { LOOP, PHYS, TOP_SPEED } from './config'
 import { playedCourse, setPlayedCourse } from './course'
 import { type Flight, flightGround, planFlight } from './flight'
 import { isRecording, recordedCourse, unpackInput } from './replay'
@@ -22,6 +22,8 @@ type Jump = {
   end: { x: number; z: number; airTime: number; crashed: boolean }
   /** cleared by the sim, but drawn below its top */
   through: number
+  /** the snow of its course where it was planned to end */
+  level: number
 }
 /** Plays a run and draws every jump in it. */
 function jumpsOf(sim: Sim, steps: number, keys: (step: number) => Input) {
@@ -32,7 +34,11 @@ function jumpsOf(sim: Sim, steps: number, keys: (step: number) => Input) {
     const from = { x: s.x, z: s.z }
     const crashed = stepSim(sim, keys(i), LOOP.dt).some((e) => e.type === 'crash')
     if (s.airborne) {
-      jump ??= { flight: planFlight(sim, snowUnder(sim)), path: [], last: from, end: { ...from, airTime: 0, crashed: false }, through: 0 }
+      if (!jump) {
+        const flight = planFlight(sim, snowUnder(sim))
+        const level = terrainHeight(flight.x, flight.z)
+        jump = { flight, path: [], last: from, end: { ...from, airTime: 0, crashed: false }, through: 0, level }
+      }
       const drawn = flightGround(jump.flight, s.airTime) + s.y
       jump.path.push({ drawn, snow: snowUnder(sim) })
       for (const o of sim.nearby(s.z)) {
@@ -75,11 +81,11 @@ describe.each([
   })
 
   it('end when and where the sim lands, at snow level', () => {
-    for (const { flight, last, end } of jumps) {
+    for (const { flight, last, end, level } of jumps) {
       expect(flight.end).toBeCloseTo(end.airTime, 9)
       const at = end.crashed ? last : end
-      expect(Math.hypot(flight.x - at.x, flight.z - at.z)).toBeLessThan(1e-9 + (end.crashed ? PHYS.maxSpeed * LOOP.dt : 0))
-      expect(flightGround(flight, end.airTime)).toBeCloseTo(terrainHeight(flight.x, flight.z), 9)
+      expect(Math.hypot(flight.x - at.x, flight.z - at.z)).toBeLessThan(1e-9 + (end.crashed ? TOP_SPEED * LOOP.dt : 0))
+      expect(flightGround(flight, end.airTime)).toBeCloseTo(level, 9)
     }
   })
 

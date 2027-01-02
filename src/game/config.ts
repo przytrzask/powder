@@ -20,14 +20,24 @@ export const LOOP = {
 export const PHYS = {
   gravityAlongSlope: 4.4, // slope acceleration when pointing straight downhill
   gravity: 17, // vertical, while airborne (floaty on purpose)
-  drag: 0.004, // quadratic air drag
-  tuckDrag: 0.002,
-  tuckBoost: 2.5,
+  // Quadratic air drag. On the snow it sets the top speed: about 68 km/h standing, 90 tucked (`TOP_SPEED`).
+  drag: 0.0106,
+  tuckDrag: 0.0101,
+  airDrag: 0.004, // while airborne
+  tuckBoost: 2.5, // extra push of a tuck, when riding straight
+  tuckTurnBoost: -0.4, // share of that push left in a full turn: below 0, turning in a tuck slows you down
   friction: 0.6,
   brake: 9,
-  sideScrub: 3.2, // speed lost when carving across the fall line
+  sideScrub: 1.5, // speed lost when carving across the fall line
   maxHeading: Math.PI * 0.48,
-  turnRate: 2.4, // rad/s
+  // Turning gets slower with speed, so arcs get much wider: `turnRate` (rad/s) up to `turnSlowSpeed` (m/s), from there
+  // evenly down to `turnRateFast` at `turnFastSpeed`.
+  turnRate: 2.4,
+  turnRateFast: 1.5,
+  turnSlowSpeed: 7,
+  turnFastSpeed: 25,
+  tuckTurn: 0.6, // share of that rate left in a tuck
+  turnEase: 0.18, // seconds a turn takes to build up in full, and to end
   headingReturn: 0, // no auto-straightening
   ollieVy: 7, // a quick tap on flat snow
   olliePop: 4, // extra for a fully loaded ollie (Space held, then released)
@@ -55,8 +65,11 @@ export const PHYS = {
   // after getting up you can't crash into things for a moment (the skier blinks)
   recoverDuration: 1.5,
   skierRadius: 0.45,
-  maxSpeed: 22, // m/s ≈ 80 km/h
+  maxSpeed: 30, // m/s, only a safety limit: drag keeps riders below it
 }
+
+/** As fast as it gets on the snow (m/s): straight down in a tuck, when drag eats up all the pull. */
+export const TOP_SPEED = Math.sqrt((PHYS.gravityAlongSlope - PHYS.friction + PHYS.tuckBoost) / PHYS.tuckDrag)
 
 export const SCORE = {
   per180: 100,

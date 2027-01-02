@@ -17,8 +17,8 @@ it('tells players that kickers raise the multiplier, up to its maximum, and hops
 })
 
 it.each([
-  ['classic', 'brake · backflip in air', 'tuck · frontflip in air'],
-  ['chase', 'tuck · frontflip in air', 'brake · backflip in air'],
+  ['classic', 'brake · backflip in air', 'tuck: faster, but wide turns · frontflip in air'],
+  ['chase', 'tuck: faster, but wide turns · frontflip in air', 'brake · backflip in air'],
 ] as const)('lists what the arrows do in the %s camera', (camera, up, down) => {
   // static markup reads the store's initial state
   const initial = useGame.getInitialState()
